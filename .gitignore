@@ -1,0 +1,7 @@
+__pycache__/
+.venv/
+# made from the firmware: never to be published
+cache/
+*.0pa
+*.0da
+*.bin

@@ -1,0 +1,93 @@
+"""The HUD's firmware itself. Needs its files: E60_HUD_FIRMWARE, or the folder the window was last started with."""
+import os
+import unittest
+
+from e60hud import coding, faults, flash
+from e60hud.__main__ import CACHE, REMEMBERED
+from e60hud.car import CHECK_CONTROL, CRUISE, M_VIEW, SPEED
+from e60hud.snapshot import before_coding
+
+FOLDER = os.environ.get('E60_HUD_FIRMWARE') or (REMEMBERED.read_text(encoding='utf-8') if REMEMBERED.exists() else None)
+LETTER, FAULT, SET_SPEED, BAR = 0x403AD4, 0x441FFE, 0x403A9F, 0x403AE6
+GREEN = b'\x00\xFF\x00'
+
+
+@unittest.skipUnless(FOLDER, 'no firmware')
+class Firmware(unittest.TestCase):
+    def setUp(self):
+        self.core, self.car = before_coding(flash.load(FOLDER, CACHE), CACHE)
+        coding.write_all(self.core)
+        self.car.speed = 50
+
+    def tearDown(self):
+        self.assertEqual(self.core.exceptions, [])
+        self.assertEqual(self.core.display.unknown, set())
+
+    def points(self, left, top, right, bottom):
+        """The lit points of a part of the picture, as on the glass."""
+        picture = self.core.display.screen(True)
+        rows = (picture[3 * (360 * y + left):3 * (360 * y + right)] for y in range(top, bottom))
+        return [row[i:i + 3] for row in rows for i in range(0, len(row), 3) if any(row[i:i + 3])]
+
+    def test_m_view(self):
+        self.car.gear = '3'
+        self.car.run(3500)
+        self.assertEqual(self.core.r8(LETTER), ord('3'))
+        self.assertTrue(self.points(60, 20, 300, 60))
+        low = self.core.r16(BAR)
+        self.car.rpm = 6000
+        self.car.run(1500)
+        self.assertLess(self.core.r16(BAR), low)
+        for gear, letter in (('R', 'R'), ('N', 'N'), ('P', ' '), ('7', '7')):
+            self.car.gear = gear
+            self.car.run(300)
+            self.assertEqual(self.core.r8(LETTER), ord(letter), gear)
+
+    def test_menu(self):
+        self.car.contents = CHECK_CONTROL
+        self.car.run(4000)
+        self.assertFalse(self.points(0, 0, 360, 180))
+        self.assertEqual(self.car.reported[3], CHECK_CONTROL)
+        self.car.contents = SPEED
+        self.car.run(1000)
+        self.assertTrue(self.points(0, 120, 180, 180))
+
+    def test_check_control(self):
+        self.car.contents = SPEED | CHECK_CONTROL
+        self.car.run(3500)
+        english = dict(faults.known(self.core))
+        self.assertGreater(len(english), 250)
+        self.assertFalse(self.points(0, 0, 360, 90))
+        self.car.check_control(27, True)
+        self.car.run(1000)
+        self.assertEqual(self.core.r16(FAULT), 27)
+        self.assertTrue(self.points(0, 0, 360, 90))
+        self.car.language = 'German'
+        self.car.check_control(27, False)
+        self.car.run(1500)
+        self.assertFalse(self.points(0, 0, 360, 90))
+        self.assertNotEqual(dict(faults.known(self.core))[27], english[27])
+
+    def test_cruise_control_and_turn_signals(self):
+        self.car.contents, self.car.cruise = SPEED | CRUISE, 120
+        self.car.run(3500)
+        self.assertEqual(self.core.r8(SET_SPEED), 120)
+        self.assertTrue(self.points(190, 110, 260, 180))
+        self.assertNotIn(GREEN, self.points(120, 100, 180, 140))
+        self.car.turn = 'left'
+        self.car.run(200)
+        self.assertIn(GREEN, self.points(126, 100, 149, 140))
+        self.assertNotIn(GREEN, self.points(152, 100, 180, 140))
+        self.car.turn, self.car.cruise = 'off', 0
+        self.car.run(2000)
+        self.assertFalse(self.points(120, 100, 260, 140))
+
+    def test_long_run(self):
+        """The bus stays alive: the HUD gives up after 26 seconds without what it waits for."""
+        self.car.contents = SPEED | M_VIEW
+        self.car.run(35_000)
+        self.assertTrue(self.points(60, 20, 300, 60))
+
+
+if __name__ == '__main__':
+    unittest.main()

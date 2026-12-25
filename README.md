@@ -1,0 +1,98 @@
+# BMW E60 head-up display emulator
+
+Runs the original firmware of the BMW E60 head-up display (E60, E61, E63, E64) on a computer. The program that
+draws the picture is BMW's own, taken from your files; this project only plays the processor, the display controller
+and the car around it.
+
+It is meant for looking at what the HUD can show without sitting in the car: speed, M View, Check Control messages,
+cruise control, turn signals.
+
+**No BMW software is included, and please do not ask for it.** You need your own copy of these two files:
+
+| File | SHA-256 |
+|---|---|
+| `9190879A.0pa` | `6c25532bd430bcc14c5b20b029f4f6cbf9f7b2dda34d8b7cca12bf5716815c16` |
+| `A9190881.0da` | `124cb1420719512dfa4c45fb8a85aa0c5925882396bedabc864754e992da6f41` |
+
+They are part of BMW's programming data for the E60, in the folder `HUDE60`. Other versions do not work, because the
+emulator knows places in exactly this one.
+
+## Start
+
+Python 3.10 or newer with Tk.
+
+    python3 -m venv .venv
+    .venv/bin/pip install -r requirements.txt
+    .venv/bin/python -m e60hud path/to/HUDE60
+
+On Windows it is `.venv\Scripts\pip` and `.venv\Scripts\python`. Without a path the program asks for the folder; it
+remembers the last one. The first start takes a few seconds longer: the firmware is unpacked and started once, and the
+result is kept in `cache/`. That folder holds BMW's software, so do not publish it.
+
+So far it has only been tried on a Mac.
+
+## What you can do
+
+- **Road speed, engine speed**, and the engine speed from which the warning field begins. The engine control unit
+  lowers that one while the engine is cold.
+- **Rev up** runs the engine speed up and down once.
+- **Gear:** P, R, N, 1 to 7. The HUD shows it in M View only, and P as an empty place.
+- **Cruise control:** the set speed. The HUD does not show it in M View.
+- **Turn signals**, **km/h or mph**, and the **language** of the messages.
+- **The driver's menu:** what is switched on in the iDrive menu for the HUD.
+- **Check Control messages:** search by number or by words and press Show. The list is read from the firmware, so it is
+  in the language that is set. The numbers are BMW's Check Control numbers, not the fault codes of a diagnostic tool.
+- **Colours as on the glass:** the program draws with blue as well, but in the car none of it is seen: what is pink in
+  the picture is orange on the glass.
+
+## What is missing
+
+- Navigation, phone and everything else that comes over MOST.
+- The brightness, the buttons, and the second processor of the HUD, of which only the sign of life is there.
+- Active cruise control with its distance display.
+- Messages with a value in them, such as a distance.
+- Exact timing. The number of instructions per microsecond is a guess.
+
+The coding is fixed: M View on, cruise control with a set speed, turn signals on. It is not the coding of your car.
+
+## Messages on the bus
+
+What this firmware reads from the K-CAN, as far as the emulator uses it. Found by watching the program, so only the
+named bits are certain. Bytes count from 0, words are little endian.
+
+| Id | Content |
+|---|---|
+| `0AA` | bytes 4 and 5: engine speed times 4 |
+| `193` | cruise control: byte 0 counter and check; byte 1 set speed; byte 2 bit 0 set for mph; byte 5 bits 6 and 7 are `01` when active |
+| `1B4` | bytes 0 and 1: speed times 10 in 12 bits; byte 2 bits 2 to 4 hide the cruise control; byte 7 check |
+| `1D2` | byte 0: lever in the low half (1 P, 2 R, 4 N, 8 D), inverted in the high half; byte 1 high half: gear plus 4 |
+| `1F6` | turn signals: byte 0 bits 4 and 5: 1 left, 2 right, 3 both; one message for each flash |
+| `210` | from the iDrive: byte 0 contents, a bit each: speed, distance, cruise control, Check Control, navigation, M View |
+| `211` | the HUD's answer, contents in byte 3 |
+| `2F7` | byte 0: language; byte 2 bits 6 and 7: 1 km/h, 2 mph |
+| `332` | byte 0: start of the warning field in steps of 50 rpm |
+| `338` | Check Control: bytes 0 and 1 number; byte 2 is 2 when it appears and 1 when it goes |
+
+## How it works
+
+| File | What it plays |
+|---|---|
+| `flash.py` | reads the programming files and unpacks the display program (NRV2B) |
+| `core.py` | the MPC5xx: [Unicorn](https://www.unicorn-engine.org) with a PowerPC 603e, and what that lacks: interrupts, time base, timers, converters |
+| `can.py`, `sci.py` | the two CAN modules; the serial line to the second processor |
+| `display.py` | the Epson S1D13806 with its picture memory and BitBLT engine |
+| `car.py` | the other units on the bus |
+| `coding.py`, `faults.py` | the coding blocks; the list of messages |
+| `snapshot.py`, `process.py`, `window.py` | the kept start, the process, the window |
+
+## Tests
+
+    .venv/bin/python -m unittest
+
+Those that need the firmware take the folder of the last start, or the one in `E60_HUD_FIRMWARE`.
+
+## Licence
+
+GPL-2.0-or-later, see `LICENSE`. The project uses Unicorn, which is under the GPL-2.0.
+
+This is a hobby project. It has nothing to do with BMW, and BMW's names belong to BMW.

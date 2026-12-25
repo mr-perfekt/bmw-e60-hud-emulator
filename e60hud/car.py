@@ -1,0 +1,125 @@
+"""The car around the HUD: what its other units would send on the K-CAN.
+
+The messages hold what this HUD's program reads from them. All other bits are only plausible.
+"""
+# contents in 0x210 and 0x211
+SPEED, DISTANCE, CRUISE, CHECK_CONTROL, NAVIGATION, M_VIEW = (1 << n for n in range(6))
+KMH, MPH = 0x40, 0x80
+LANGUAGES = {'English (UK)': 2, 'English (US)': 3, 'German': 1, 'French': 6, 'Italian': 5, 'Spanish': 4, 'Dutch': 8}
+PARK, REVERSE, NEUTRAL, DRIVE = 1, 2, 4, 8
+# lever and gear; the program takes a gear n as n + 4
+GEARS = {'none': None, 'P': (PARK, 0), 'R': (REVERSE, 0), 'N': (NEUTRAL, 0),
+         **{str(n): (DRIVE, n + 4) for n in range(1, 8)}}
+TURN_SIGNALS = {'off': 0, 'left': 1, 'right': 2, 'hazard': 3}
+BLINK = 70                      # steps of 10 ms from one flash to the next
+APPEARS, GOES = 2, 1            # the state of a Check Control message
+NO_CHANGE = 0xFF
+STEP = 10                       # ms
+
+
+def carried(total):
+    return (total & 0xFF) + (total >> 8) & 0xFF
+
+
+def check_speed(ident, data):
+    """The check byte of 0x1B4: the sum of the identifier's and the data's bytes, with the carry added."""
+    return carried((ident >> 8) + (ident & 0xFF) + sum(data))
+
+
+def check_cruise(ident, data):
+    """The check of 0x193, four bits: identifier and data, folded twice."""
+    total = carried(ident + sum(data))
+    return (total & 0xF) + (total >> 4) & 0xF
+
+
+class Car:
+    def __init__(self, core):
+        self.core = core
+        self.rpm, self.speed, self.warning = 800, 0, 7750
+        self.contents, self.miles, self.language = SPEED | CRUISE | CHECK_CONTROL | M_VIEW, False, 'English (UK)'
+        self.gear, self.turn, self.cruise = 'none', 'off', 0
+        self.faults, self.flashing, self.flash_at = [], 'off', 0
+        self.count, self.reported = 0, None
+        self.known, self.answer, self.last_token = False, None, 0
+
+    def messages(self):
+        """(identifier, period in ms, data)"""
+        engine, road = int(self.rpm * 4), int(self.speed * 10)
+        yield 0x130, 100, bytes((0x45, 0x42, 0x69, 0x8F, 0xE2))             # ignition on
+        yield 0x0AA, 20, bytes((0x5F, 0x59, 0xFF, 0x00, engine & 0xFF, engine >> 8, 0x80, 0x99))
+        yield 0x332, 200, bytes((int(self.warning / 50), 0xFF))
+        yield 0x210, 100, bytes((self.contents, NO_CHANGE, NO_CHANGE))
+        yield 0x1A0, 20, bytes((road & 0xFF, 0x80 | road >> 8, 0, 0, 0, 0, 0, 0))
+        shown = bytes((road & 0xFF, 0xD0 | road >> 8, 0xE0, 0x30 | self.count // 10 & 0xF, 0xFF, 0, 0))
+        yield 0x1B4, 100, shown + bytes((check_speed(0x1B4, shown),))
+        yield 0x2F7, 500, bytes((LANGUAGES[self.language], 0, MPH if self.miles else KMH, 0xFF, 0xFF, 0xFF))
+        yield 0x193, 100, self.cruise_control()
+        if GEARS[self.gear]:
+            lever, gear = GEARS[self.gear]
+            yield 0x1D2, 100, bytes(((lever ^ 0xF) << 4 | lever, gear << 4 | 0xC, 0x8F, 0x0C, 0xF0))
+        yield 0x202, 200, bytes((0xFD, 0xFF))
+        for ident in (0x314, 0x2C0, 0x330):         # with too few messages the HUD takes the bus for dead after 26 s
+            yield ident, 200, bytes(8)
+
+    def cruise_control(self):
+        alive = self.count // 10 % 15 << 4
+        data = bytes((alive, self.cruise, 1 if self.miles else 0, 0, 0, 0x40 if self.cruise else 0, 0, 0))
+        return bytes((alive | check_cruise(0x193, data),)) + data[1:]
+
+    def turn_signals(self):
+        """One message for each flash; the HUD times the light itself."""
+        if self.turn == self.flashing and self.count < self.flash_at:
+            return
+        self.flashing, self.flash_at = self.turn, self.count + BLINK
+        side = TURN_SIGNALS[self.turn]
+        self.send(0x1F6, bytes((0x81 | side << 4, 0xF1)) if side else bytes((0x80, 0xF0)))
+
+    def check_control(self, number, on):
+        """Puts a Check Control message on the HUD, or takes it away."""
+        self.faults.append(number.to_bytes(2, 'little') + bytes((APPEARS if on else GOES, 0, 0, 0, 0, 0xFF)))
+
+    def listen(self):
+        """Takes what the HUD has sent since the last time."""
+        sent = self.core.can_b.sent
+        while sent:
+            ident, data = sent.popleft()
+            if ident == 0x211:
+                self.reported = data
+            elif ident == 0x4BD:
+                self.network(*data[:2])
+        self.core.can.sent.clear()
+
+    def network(self, to, kind):
+        """The other member of the network management's ring: takes the token from the HUD (3D) and gives it back."""
+        if kind & 1 and not self.known:
+            self.known, self.answer = True, (self.count + 3, 0x01)
+        elif to == 0:
+            self.answer = (self.count + 8, 0x02)
+
+    def keep_ring(self):
+        if self.answer and self.count >= self.answer[0]:
+            kind, self.answer = self.answer[1], None
+            self.last_token = self.count
+            self.send(0x480, bytes((0x00 if kind == 1 else 0x3D, kind, 0, 0, 0, 0, 0, 0)))
+            if kind == 1:
+                self.answer = (self.count + 10, 0x02)
+        elif not self.answer and self.count - self.last_token > 50:
+            self.answer = (self.count + 1, 0x02)
+
+    def send(self, ident, data):
+        self.core.can.waiting.append((ident, data))
+        self.core.can_b.waiting.append((ident, data))
+
+    def run(self, ms):
+        """Runs the firmware while the bus is alive."""
+        for _ in range(ms // STEP):
+            self.count += 1
+            for n, (ident, period, data) in enumerate(self.messages()):
+                if (self.count + n) * STEP % period < STEP:
+                    self.send(ident, data)
+            self.turn_signals()
+            if self.faults and self.count % 5 == 0:
+                self.send(0x338, self.faults.pop(0))
+            self.listen()
+            self.keep_ring()
+            self.core.run(STEP * 1000)

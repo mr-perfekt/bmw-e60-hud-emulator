@@ -1,0 +1,167 @@
+"""The window: the HUD's picture, and below it what the car does."""
+import time
+import tkinter as tk
+from tkinter import ttk
+
+from PIL import Image, ImageTk
+
+from .car import CHECK_CONTROL, CRUISE, GEARS, LANGUAGES, M_VIEW, SPEED, TURN_SIGNALS
+from .display import SCREEN_HEIGHT, SCREEN_WIDTH
+from .process import Hud
+
+ZOOM, EVERY = 2, 30             # ms
+MENU = (('Speed', SPEED), ('Cruise control', CRUISE), ('Check Control', CHECK_CONTROL), ('M View', M_VIEW))
+IDLE, TOP = 800, 8250           # rpm of a run up
+UP, DOWN = 2000, 4000           # rpm a second
+
+
+class Window:
+    def __init__(self, folder, cache):
+        self.root = tk.Tk()
+        self.root.title('BMW E60 head-up display')
+        self.root.resizable(False, False)
+        self.picture = tk.Label(self.root, bg='black', width=SCREEN_WIDTH * ZOOM, height=SCREEN_HEIGHT * ZOOM)
+        self.shown = ImageTk.PhotoImage(Image.new('RGB', (SCREEN_WIDTH * ZOOM, SCREEN_HEIGHT * ZOOM)))
+        self.picture.config(image=self.shown)
+        self.picture.pack()
+        self.message = ttk.Label(self.root, text='Starting the firmware ...', wraplength=SCREEN_WIDTH * ZOOM - 24)
+        self.message.pack(fill='x', padx=12, pady=(6, 0))
+
+        self.speed = self.slider('Road speed, km/h', 0, 330, 1, 50)
+        self.rpm = self.slider('Engine speed, rpm', 0, 9000, 10, IDLE)
+        self.warning = self.slider('Warning field from, rpm (rises as the engine warms up)', 4000, 9000, 50, 7750)
+        self.cruise = self.slider('Cruise control set to (0: off)', 0, 250, 1, 0)
+
+        row = self.row()
+        self.gear = self.choice(row, 'Gear', GEARS, 'none', 5)
+        self.turn = self.choice(row, 'Turn signal', TURN_SIGNALS, 'off', 7)
+        self.unit = self.choice(row, 'Unit', ('km/h', 'mph'), 'km/h', 5)
+        self.language = self.choice(row, 'Language', LANGUAGES, 'English (UK)', 12)
+        ttk.Button(row, text='Rev up', command=self.rev).pack(side='right')
+
+        row = self.row()
+        ttk.Label(row, text="The driver's menu:").pack(side='left')
+        self.menu = [(self.box(row, name, True), bit) for name, bit in MENU]
+        self.glass = self.box(row, 'Colours as on the glass', True, 'right')
+
+        self.faults, self.listed, self.on = [], [], set()
+        self.fault_controls()
+
+        self.run_up, self.told = None, None
+        self.hud = Hud(folder, cache, self.values())
+        self.root.protocol('WM_DELETE_WINDOW', self.close)
+
+    def row(self):
+        row = ttk.Frame(self.root)
+        row.pack(fill='x', padx=12, pady=4)
+        return row
+
+    def slider(self, text, low, high, step, value):
+        scale = tk.Scale(self.root, label=text, from_=low, to=high, resolution=step, orient='horizontal')
+        scale.set(value)
+        scale.pack(fill='x', padx=12)
+        return scale
+
+    @staticmethod
+    def choice(row, text, values, value, width):
+        ttk.Label(row, text=text).pack(side='left')
+        box = ttk.Combobox(row, values=list(values), state='readonly', width=width)
+        box.set(value)
+        box.pack(side='left', padx=(4, 12))
+        return box
+
+    @staticmethod
+    def box(row, text, on, side='left'):
+        value = tk.BooleanVar(value=on)
+        ttk.Checkbutton(row, text=text, variable=value).pack(side=side, padx=6)
+        return value
+
+    def fault_controls(self):
+        row = self.row()
+        ttk.Label(row, text='Check Control message, number or words:').pack(side='left')
+        self.wanted = tk.StringVar()
+        self.wanted.trace_add('write', lambda *_: self.list_faults())
+        field = ttk.Entry(row, textvariable=self.wanted, width=20)
+        field.pack(side='left', padx=6)
+        field.bind('<Return>', lambda _: self.show_fault())
+        ttk.Button(row, text='Clear all', command=self.clear_faults).pack(side='right')
+        ttk.Button(row, text='Show', command=self.show_fault).pack(side='right')
+        row = self.row()
+        self.list = tk.Listbox(row, height=7, exportselection=False)
+        self.list.pack(side='left', fill='x', expand=True)
+        bar = ttk.Scrollbar(row, command=self.list.yview)
+        bar.pack(side='right', fill='y')
+        self.list.config(yscrollcommand=bar.set)
+        self.list.bind('<Double-Button-1>', lambda _: self.show_fault())
+
+    def list_faults(self):
+        """Those with the number, or with all the words."""
+        words = self.wanted.get().lower().split()
+        if len(words) == 1 and words[0].isdigit():
+            self.listed = [f for f in self.faults if str(f[0]) == words[0]]
+        else:
+            self.listed = [f for f in self.faults if all(word in f[1].lower() for word in words)]
+        self.list.delete(0, 'end')
+        for number, text in self.listed:
+            self.list.insert('end', '%4d  %s' % (number, text))
+        if self.listed:
+            self.list.selection_set(0)
+
+    def show_fault(self):
+        for n in self.list.curselection():
+            number = self.listed[n][0]
+            self.on.add(number)
+            self.hud.tell('fault', number, True)
+
+    def clear_faults(self):
+        for number in self.on:
+            self.hud.tell('fault', number, False)
+        self.on.clear()
+
+    def values(self):
+        return {'rpm': self.rpm.get(), 'speed': self.speed.get(), 'warning': self.warning.get(),
+                'cruise': self.cruise.get(), 'gear': self.gear.get(), 'turn': self.turn.get(),
+                'miles': self.unit.get() == 'mph', 'language': self.language.get(), 'glass': self.glass.get(),
+                'contents': sum(bit for value, bit in self.menu if value.get())}
+
+    def rev(self):
+        self.run_up = time.monotonic()
+
+    def revved(self):
+        passed, rise = time.monotonic() - self.run_up, (TOP - IDLE) / UP
+        if passed < rise:
+            return IDLE + passed * UP
+        speed = TOP - (passed - rise) * DOWN
+        if speed > IDLE:
+            return speed
+        self.run_up = None
+        return IDLE
+
+    def refresh(self):
+        if self.run_up:
+            self.rpm.set(int(self.revved()))
+        values = self.values()
+        if values != self.told:
+            self.hud.tell('set', values)
+            self.told = values
+        news = self.hud.news()
+        if 'picture' in news:
+            image = Image.frombytes('RGB', (SCREEN_WIDTH, SCREEN_HEIGHT), news['picture'])
+            self.shown = ImageTk.PhotoImage(image.resize((SCREEN_WIDTH * ZOOM, SCREEN_HEIGHT * ZOOM), Image.BILINEAR))
+            self.picture.config(image=self.shown)
+        if 'faults' in news:
+            self.faults = news['faults']
+            self.list_faults()
+            self.message.config(text='The firmware is running and knows %d Check Control messages.' % len(self.faults))
+        if 'error' in news:
+            self.message.config(text=news['error'])
+        self.again = self.root.after(EVERY, self.refresh)
+
+    def close(self):
+        self.root.after_cancel(self.again)
+        self.hud.stop()
+        self.root.destroy()
+
+    def run(self):
+        self.refresh()
+        self.root.mainloop()
