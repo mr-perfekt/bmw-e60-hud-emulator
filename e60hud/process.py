@@ -37,7 +37,7 @@ def switched_on(folder, cache):
 
 def run(inbox, outbox, folder, cache, values):
     core, car = switched_on(folder, cache)
-    glass, texts, skipped, due = True, None, 0, time.monotonic()
+    glass, texts, shown, skipped, due = True, None, None, 0, time.monotonic()
     window = multiprocessing.parent_process()
     # A window that was killed says no 'stop'; without this the firmware would run on forever.
     while window.is_alive():
@@ -61,11 +61,14 @@ def run(inbox, outbox, folder, cache, values):
             core, car = switched_on(folder, cache)
         if core.exceptions:
             raise RuntimeError('The firmware stopped at %#x' % core.exceptions[0][1])
-        news = {'picture': core.display.screen(glass) if core.sci.lamp else DARK}
+        picture, news = core.display.screen(glass) if core.sci.lamp else DARK, {}
+        if picture != shown:            # to redraw one costs the window as much as the firmware needs to run
+            news['picture'] = picture
         if core.r8(READY) and core.r32(faults.TEXTS) != texts:
             texts = core.r32(faults.TEXTS)
             news['faults'] = faults.known(core)
-        tell(outbox, news)
+        if news and tell(outbox, news):
+            shown = picture
         due += STEP / 1000
         ahead = due - time.monotonic()
         if ahead > 0:
@@ -76,14 +79,15 @@ def run(inbox, outbox, folder, cache, values):
 
 
 def tell(outbox, news):
-    """A picture nobody has time for is dropped, the list of faults is not."""
+    """A picture nobody has time for is dropped, the list of faults is not. True if it went out."""
     if 'faults' in news:
         outbox.put(news)
-        return
+        return True
     try:
         outbox.put_nowait(news)
+        return True
     except queue.Full:
-        pass
+        return False
 
 
 class Hud:
