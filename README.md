@@ -42,8 +42,10 @@ So far it has only been tried on a Mac.
 - **Turn signals**, **km/h or mph**, and the **language** of the messages.
 - **The driver's menu:** the items of the iDrive menu for the HUD. The speed is not among them: the HUD could switch it
   off, but the CIC always asks for it.
-- **Check Control messages:** search by number or by words and press Show. The list is read from the firmware, so it is
-  in the language that is set. The numbers are BMW's Check Control numbers, not the fault codes of a diagnostic tool.
+- **Check Control messages:** search by number or by words and add as many as you like. The HUD holds only one and
+  forgets it after 15 seconds; the car sends all that are active in turn, and so does the emulator. How long each has in
+  the car is not known here, 3 seconds is a guess. The list is read from the firmware, so it is in the language that is
+  set. The numbers are BMW's Check Control numbers, not the fault codes of a diagnostic tool.
 - **Colours as on the glass:** the program draws with blue as well, but in the car none of it is seen: what is pink in
   the picture is orange on the glass.
 

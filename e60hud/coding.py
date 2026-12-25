@@ -6,7 +6,7 @@ POINTERS, STATES = 0x400C08, 0x3FF000
 CODED = 0x80
 
 CONTENTS, FUNCTIONS, M_VIEW = 0x3025, 0x305A, 0x3070
-AT_FIRST = 0x7F                 # what the driver finds switched on, a bit each: see car.CONTENTS
+AT_FIRST = 0x5F                 # contents when nobody has chosen any, a bit each: all but M View
 # cruise control with a set speed, turn signals always; no phone and no entertainment, which nobody here would send
 WITH = bytes.fromhex('00 FF 92 71 51 CA')
 AUTOMATIC = 0xFE

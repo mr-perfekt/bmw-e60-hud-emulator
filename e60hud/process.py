@@ -1,6 +1,6 @@
 """The HUD's firmware in a process of its own, no faster than real time.
 
-inbox:   ('set', {name of a value of the car: value}), ('fault', number, on), ('stop',)
+inbox:   {name of a value of the car: value}, or None to stop
 outbox:  {'picture': RGB bytes} and {'faults': [(number, text)]}, or {'error': text}
 """
 import multiprocessing
@@ -34,14 +34,11 @@ def run(inbox, outbox, folder, cache, values):
     # A window that was killed says no 'stop'; without this the firmware would run on forever.
     while window.is_alive():
         while not inbox.empty():
-            what, *rest = inbox.get()
-            if what == 'stop':
+            told = inbox.get()
+            if told is None:
                 outbox.cancel_join_thread()
                 return
-            if what == 'set':
-                values.update(rest[0])
-            else:
-                car.check_control(*rest)
+            values.update(told)
         for name, value in values.items():
             if name == 'glass':
                 glass = value
@@ -82,8 +79,8 @@ class Hud:
         self.process = there.Process(target=work, args=(self.inbox, self.outbox, folder, cache, values), daemon=True)
         self.process.start()
 
-    def tell(self, *what):
-        self.inbox.put(what)
+    def tell(self, values):
+        self.inbox.put(values)
 
     def news(self):
         """Everything new, the newest picture only."""
@@ -95,7 +92,7 @@ class Hud:
             return got
 
     def stop(self):
-        self.tell('stop')
+        self.tell(None)
         self.process.join(3)
         if self.process.is_alive():
             self.process.kill()

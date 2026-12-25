@@ -17,6 +17,7 @@ AHEAD = {'none': (0, 0), 'yellow': (0x10, 0), 'yellow, flashing': (0x40, 0), 're
 TURN_SIGNALS = {'off': 0, 'left': 1, 'right': 2, 'hazard': 3}
 BLINK = 70                      # steps of 10 ms from one flash to the next
 APPEARS, GOES = 2, 1            # the state of a Check Control message
+TURN = 300                      # steps of 10 ms each message has, a guess; the HUD forgets one after 15 s
 NO_CHANGE = 0xFF
 STEP = 10                       # ms
 
@@ -40,10 +41,11 @@ class Car:
     def __init__(self, core):
         self.core = core
         self.rpm, self.speed, self.warning = 800, 0, 7750
-        self.contents, self.miles, self.language = SPEED | CHECK_CONTROL | M_VIEW, False, 'English (UK)'
+        self.contents, self.miles, self.language = SPEED | CHECK_CONTROL, False, 'English (UK)'
         self.gear, self.turn = 'none', 'off'
         self.cruise, self.set_speed, self.distance, self.ahead = 'off', 120, 'none', 'none'
-        self.faults, self.flashing, self.flash_at = [], 'off', 0
+        self.faults, self.faults_before, self.shown, self.fault_at = [], [], None, 0
+        self.flashing, self.flash_at = 'off', 0
         self.count, self.reported = 0, None
         self.known, self.answer, self.last_token = False, None, 0
 
@@ -81,9 +83,22 @@ class Car:
         side = TURN_SIGNALS[self.turn]
         self.send(0x1F6, bytes((0x81 | side << 4, 0xF1)) if side else bytes((0x80, 0xF0)))
 
-    def check_control(self, number, on):
-        """Puts a Check Control message on the HUD, or takes it away."""
-        self.faults.append(number.to_bytes(2, 'little') + bytes((APPEARS if on else GOES, 0, 0, 0, 0, 0xFF)))
+    def check_control(self):
+        """The HUD holds one message only, so all that are active are sent in turn, a new one at once."""
+        new = [n for n in self.faults if n not in self.faults_before]
+        self.faults_before = list(self.faults)
+        if self.shown is not None and self.shown not in self.faults:
+            self.send(0x338, self.fault(self.shown, GOES))
+            self.shown, self.fault_at = None, self.count + 10
+        elif new or self.faults and self.count >= self.fault_at:
+            after = self.faults.index(self.shown) + 1 if self.shown is not None else 0
+            self.shown = new[0] if new else self.faults[after % len(self.faults)]
+            self.fault_at = self.count + TURN
+            self.send(0x338, self.fault(self.shown, APPEARS))
+
+    @staticmethod
+    def fault(number, state):
+        return number.to_bytes(2, 'little') + bytes((state, 0, 0, 0, 0, 0xFF))
 
     def listen(self):
         """Takes what the HUD has sent since the last time."""
@@ -125,8 +140,7 @@ class Car:
                 if (self.count + n) * STEP % period < STEP:
                     self.send(ident, data)
             self.turn_signals()
-            if self.faults and self.count % 5 == 0:
-                self.send(0x338, self.faults.pop(0))
+            self.check_control()
             self.listen()
             self.keep_ring()
             self.core.run(STEP * 1000)

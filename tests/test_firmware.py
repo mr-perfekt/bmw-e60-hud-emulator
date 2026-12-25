@@ -30,7 +30,7 @@ class Firmware(unittest.TestCase):
         return [row[i:i + 3] for row in rows for i in range(0, len(row), 3) if any(row[i:i + 3])]
 
     def test_m_view(self):
-        self.car.gear = '3'
+        self.car.contents, self.car.gear = SPEED | M_VIEW, '3'
         self.car.run(3500)
         self.assertEqual(self.core.r8(LETTER), ord('3'))
         self.assertTrue(self.points(60, 20, 300, 60))
@@ -58,15 +58,30 @@ class Firmware(unittest.TestCase):
         english = dict(faults.known(self.core))
         self.assertGreater(len(english), 250)
         self.assertFalse(self.points(0, 0, 360, 90))
-        self.car.check_control(27, True)
+        self.car.faults = [27]
         self.car.run(1000)
         self.assertEqual(self.core.r16(FAULT), 27)
         self.assertTrue(self.points(0, 0, 360, 90))
         self.car.language = 'German'
-        self.car.check_control(27, False)
+        self.car.faults = []
         self.car.run(1500)
         self.assertFalse(self.points(0, 0, 360, 90))
         self.assertNotEqual(dict(faults.known(self.core))[27], english[27])
+
+    def test_messages_in_turn(self):
+        """And they stay longer than the 15 seconds after which the HUD forgets one."""
+        self.car.contents, self.car.faults = SPEED | CHECK_CONTROL, [27, 30, 71]
+        self.car.run(4000)
+        seen = []
+        for _ in range(20):
+            self.car.run(1000)
+            self.assertTrue(self.points(0, 0, 360, 90))
+            seen.append(self.core.r16(FAULT))
+        self.assertEqual(set(seen), {27, 30, 71})
+        self.car.faults = [30]
+        self.car.run(500)
+        self.assertEqual({self.core.r16(FAULT) for _ in range(18) if not self.car.run(1000)}, {30})
+        self.assertTrue(self.points(0, 0, 360, 90))
 
     def test_cruise_control_and_turn_signals(self):
         self.car.contents, self.car.cruise, self.car.set_speed = SPEED | CRUISE, 'interrupted', 120

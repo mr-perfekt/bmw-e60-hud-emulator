@@ -12,7 +12,8 @@ from .process import Hud
 
 ZOOM, EVERY = 2, 30             # ms
 # as in the iDrive, which has no item for the speed and always asks for it
-MENU = (('Driver assistance', ACTIVE_CRUISE | CRUISE), ('Check Control', CHECK_CONTROL), ('M View', M_VIEW))
+MENU = (('Driver assistance', ACTIVE_CRUISE | CRUISE, True), ('Check Control', CHECK_CONTROL, True),
+        ('M View', M_VIEW, False))
 IDLE, TOP = 800, 8250           # rpm of a run up
 UP, DOWN = 2000, 4000           # rpm a second
 
@@ -29,10 +30,12 @@ class Window:
         self.message = ttk.Label(self.root, text='Starting the firmware ...', wraplength=SCREEN_WIDTH * ZOOM - 24)
         self.message.pack(fill='x', padx=12, pady=(6, 0))
 
-        self.speed = self.slider('Road speed, km/h', 0, 330, 1, 50)
-        self.rpm = self.slider('Engine speed, rpm', 0, 9000, 10, IDLE)
-        self.warning = self.slider('Warning field from, rpm (rises as the engine warms up)', 4000, 9000, 50, 7750)
-        self.set_speed = self.slider('Set speed of the cruise control', 10, 250, 1, 120)
+        row = self.row()
+        self.speed = self.slider(row, 'Road speed, km/h', 0, 330, 1, 50)
+        self.set_speed = self.slider(row, 'Set speed of the cruise control', 10, 250, 1, 120)
+        row = self.row()
+        self.rpm = self.slider(row, 'Engine speed, rpm (M View)', 0, 9000, 10, IDLE)
+        self.warning = self.slider(row, 'Warning field from, rpm (M View)', 4000, 9000, 50, 7750)
 
         row = self.row()
         self.gear = self.choice(row, 'Gear', GEARS, 'none', 5)
@@ -48,10 +51,10 @@ class Window:
 
         row = self.row()
         ttk.Label(row, text="The driver's menu:").pack(side='left')
-        self.menu = [(self.box(row, name, True), bits) for name, bits in MENU]
+        self.menu = [(self.box(row, name, on), bits) for name, bits, on in MENU]
         self.glass = self.box(row, 'Colours as on the glass', True, 'right')
 
-        self.faults, self.listed, self.on = [], [], set()
+        self.faults, self.listed, self.on = [], [], []
         self.fault_controls()
 
         self.run_up, self.told = None, None
@@ -63,10 +66,11 @@ class Window:
         row.pack(fill='x', padx=12, pady=4)
         return row
 
-    def slider(self, text, low, high, step, value):
-        scale = tk.Scale(self.root, label=text, from_=low, to=high, resolution=step, orient='horizontal')
+    @staticmethod
+    def slider(row, text, low, high, step, value):
+        scale = tk.Scale(row, label=text, from_=low, to=high, resolution=step, orient='horizontal')
         scale.set(value)
-        scale.pack(fill='x', padx=12)
+        scale.pack(side='left', fill='x', expand=True, padx=(0, 6))
         return scale
 
     @staticmethod
@@ -90,16 +94,30 @@ class Window:
         self.wanted.trace_add('write', lambda *_: self.list_faults())
         field = ttk.Entry(row, textvariable=self.wanted, width=20)
         field.pack(side='left', padx=6)
-        field.bind('<Return>', lambda _: self.show_fault())
-        ttk.Button(row, text='Clear all', command=self.clear_faults).pack(side='right')
-        ttk.Button(row, text='Show', command=self.show_fault).pack(side='right')
+        field.bind('<Return>', lambda _: self.add_faults())
         row = self.row()
-        self.list = tk.Listbox(row, height=7, exportselection=False)
-        self.list.pack(side='left', fill='x', expand=True)
-        bar = ttk.Scrollbar(row, command=self.list.yview)
+        self.known = self.fault_list(row, 'All messages', 'Add', self.add_faults)
+        self.active = self.fault_list(row, 'Active, shown in turn', 'Remove', self.remove_faults)
+
+    @staticmethod
+    def fault_list(row, title, verb, action):
+        side = ttk.Frame(row)
+        side.pack(side='left', fill='both', expand=True, padx=(0, 6))
+        ttk.Label(side, text=title).pack(anchor='w')
+        ttk.Button(side, text=verb, command=action).pack(side='bottom', anchor='w', pady=(4, 0))
+        box = tk.Listbox(side, height=7, exportselection=False, selectmode='extended')
+        box.pack(side='left', fill='both', expand=True)
+        bar = ttk.Scrollbar(side, command=box.yview)
         bar.pack(side='right', fill='y')
-        self.list.config(yscrollcommand=bar.set)
-        self.list.bind('<Double-Button-1>', lambda _: self.show_fault())
+        box.config(yscrollcommand=bar.set)
+        box.bind('<Double-Button-1>', lambda _: action())
+        return box
+
+    @staticmethod
+    def fill(box, faults):
+        box.delete(0, 'end')
+        for number, text in faults:
+            box.insert('end', '%4d  %s' % (number, text))
 
     def list_faults(self):
         """Those with the number, or with all the words."""
@@ -108,28 +126,31 @@ class Window:
             self.listed = [f for f in self.faults if str(f[0]) == words[0]]
         else:
             self.listed = [f for f in self.faults if all(word in f[1].lower() for word in words)]
-        self.list.delete(0, 'end')
-        for number, text in self.listed:
-            self.list.insert('end', '%4d  %s' % (number, text))
+        self.fill(self.known, self.listed)
         if self.listed:
-            self.list.selection_set(0)
+            self.known.selection_set(0)
 
-    def show_fault(self):
-        for n in self.list.curselection():
-            number = self.listed[n][0]
-            self.on.add(number)
-            self.hud.tell('fault', number, True)
+    def list_active(self):
+        texts = dict(self.faults)
+        self.fill(self.active, [(number, texts.get(number, '')) for number in self.on])
 
-    def clear_faults(self):
-        for number in self.on:
-            self.hud.tell('fault', number, False)
-        self.on.clear()
+    def add_faults(self):
+        chosen = [self.listed[n][0] for n in self.known.curselection()]
+        self.on += [number for number in chosen if number not in self.on]
+        self.list_active()
+
+    def remove_faults(self):
+        """The chosen ones, or all if none is chosen."""
+        chosen = self.active.curselection() or range(len(self.on))
+        self.on = [number for n, number in enumerate(self.on) if n not in chosen]
+        self.list_active()
 
     def values(self):
         return {'rpm': self.rpm.get(), 'speed': self.speed.get(), 'warning': self.warning.get(),
                 'cruise': self.cruise.get(), 'set_speed': self.set_speed.get(), 'distance': self.distance.get(),
                 'ahead': self.ahead.get(), 'gear': self.gear.get(), 'turn': self.turn.get(),
                 'miles': self.unit.get() == 'mph', 'language': self.language.get(), 'glass': self.glass.get(),
+                'faults': list(self.on),
                 'contents': SPEED | sum(bits for value, bits in self.menu if value.get())}
 
     def rev(self):
@@ -150,7 +171,7 @@ class Window:
             self.rpm.set(int(self.revved()))
         values = self.values()
         if values != self.told:
-            self.hud.tell('set', values)
+            self.hud.tell(values)
             self.told = values
         news = self.hud.news()
         if 'picture' in news:
@@ -160,6 +181,7 @@ class Window:
         if 'faults' in news:
             self.faults = news['faults']
             self.list_faults()
+            self.list_active()
             self.message.config(text='The firmware is running and knows %d Check Control messages.' % len(self.faults))
         if 'error' in news:
             self.message.config(text=news['error'])
