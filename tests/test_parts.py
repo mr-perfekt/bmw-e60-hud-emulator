@@ -43,6 +43,16 @@ class Navigation(unittest.TestCase):
                     self.assertTrue(0 <= x < 100 and 0 <= y < 100, (route.kind, x, y))
         self.assertEqual(seen, set(KINDS))
 
+    def test_the_arrow_turns_on_the_way(self):
+        route = Route(1)
+        route.kinds, seen = ('direction',), set()
+        for _ in range(2000):
+            route.drive(5)
+            seen.add(route.bearing)
+            for corners in route.shapes:
+                self.assertTrue(all(0 <= round(x) < 100 and 0 <= round(y) < 100 for x, y in corners), route.bearing)
+        self.assertGreater(len(seen), 8)
+
     def test_distance(self):
         texts = [distance_text(*of) for of in ((950, False), (1000, False), (200, True), (1600, True))]
         self.assertEqual(texts, ['950 m', '1.0 km', '220 yd', '1.0 mi'])

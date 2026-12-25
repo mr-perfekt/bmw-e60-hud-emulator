@@ -39,17 +39,19 @@ So far it has only been tried on a Mac.
 - **Gear:** P, R, N, 1 to 7. The HUD shows it in M View only, and P as an empty place.
 - **Cruise control:** the set speed, green while the car keeps it and orange when it is interrupted. With active cruise
   control (ACC) also the distance, in four steps, and the car ahead.
-- **Lane departure:** the display of the lane departure warning (KaFAS camera; TLC in BMW's coding): lines when it is on,
-  an arrow at each marking it sees. The warning itself is felt in the steering wheel.
+- **Lane departure:** the display of the lane departure warning (KaFAS camera; TLC in BMW's coding): lines when it is
+  on, an arrow at each marking it sees. The warning itself is felt in the steering wheel.
 - **Turn signals**, **km/h or mph**, and the **language** of the messages.
-- **M View** leaves room only for the arc, the speed, the gear and Check Control messages; the program hides the rest.
-- **Route demo:** made-up manoeuvres one after the other: crossroads, roundabouts, exits, a destination. The distance
-  falls with the road speed, **Next** skips one. The iDrive sends no arrow but polygons, discs and texts for areas of the
-  HUD, and the demo does the same; the junctions, the street names and the exact proportions are mine.
+- **M View** leaves room only for the arc, the speed and the gear; the program hides the rest. A Check Control message
+  takes the place of the arc.
+- **Route demo:** made-up manoeuvres one after the other: crossroads, roundabouts, exits, the destination, and the plain
+  arrow towards it for places without a road to show. The distance falls with the road speed, **Next** skips one. The
+  iDrive sends no arrow but polygons, circles and texts for areas of the HUD, and the demo does the same; the junctions,
+  the street names and most of the proportions are mine.
 - **HUD button:** a short press switches the projection off and on. Held for more than ten seconds it opens the HUD's
   own service menu: identification, test pictures, inputs, voltages, fault memory, reset. There a short press goes to
-  the next item, a press of two to five seconds opens or chooses one, and five to ten seconds leave the menu. From item 3
-  on it is locked: open "Unlocking" and enter the code, which is the sum of the last five digits of the VIN. The HUD
+  the next item, a press of two to five seconds opens or chooses one, and five to ten seconds leave the menu. From item
+  3 on it is locked: open "Unlocking" and enter the code, which is the sum of the last five digits of the VIN. The HUD
   here has no VIN, so the code is 0: hold the button for three seconds, and once more.
 - **The driver's menu:** the items of the iDrive menu for the HUD. The speed is not among them: the HUD could switch it
   off, but the CIC always asks for it.

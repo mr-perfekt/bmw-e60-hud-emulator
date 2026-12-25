@@ -5,22 +5,27 @@ import math
 import random
 import struct
 
-CREATE, SHOW, SHOW_OTHER, TEXT, COLOUR = 0x200, 0x204, 0x20E, 0x210, 0x21B
-POLYGON, DISC, CLEAR, BAR_VALUE, BAR_RANGE, ADD_TO_FRAME = 0x21D, 0x21E, 0x220, 0x227, 0x229, 0x22B
+CREATE, SHOW, SHOW_OTHER, TEXT = 0x200, 0x204, 0x20E, 0x210
+LINE_COLOUR, LINE_WIDTH, COLOUR = 0x218, 0x219, 0x21B
+POLYGON, CIRCLE, CLEAR, BAR_VALUE, BAR_RANGE, ADD_TO_FRAME = 0x21D, 0x21E, 0x220, 0x227, 0x229, 0x22B
 FRAME, STREET, DISTANCE, PICTURE_1, PICTURE_2, BAR = range(1, 7)
 # kind, name, visible, place in the frame
 AREAS = {FRAME: (8, 'TopFrame', None, None), STREET: (1, 'ComingStreet', 1, 3), DISTANCE: (1, 'Distance', 1, 5),
          PICTURE_1: (4, 'GuideIcon1', 1, 4), PICTURE_2: (4, 'GuideIcon2', 0, 4), BAR: (7, 'Bargraph', 0, 6)}
 SHAPES = 40                     # the HUD takes no more in one picture
-ORANGE, BLACK = 2, 6
+ORANGE = 2
+FILLED, OUTLINE = 1, 3          # kinds of circles
 CENTRE, REACH = 63, 32          # the navigation reckons with 126 x 126 points, of which the HUD shows 100 x 100
 WIDE, NARROW = 9, 4             # the route and the other streets
 HEAD, HEAD_WIDTH = 14, 22       # the arrow's head
-RING = 17
+RING = 16, 7                    # radius and width, the iDrive's own numbers
+TIP = 36                        # where the arrow ends
+GOAL = 9                        # radius of the disc for the destination
+BEND = 100                      # metres after which the arrow to the destination turns
 BAR_FROM, BAR_FULL = 300, 255   # metres before the manoeuvre from which on the bar is there, a guess
 UNIT = 2                        # of the bar's numbers
 MILE, YARD = 1609.344, 0.9144
-KINDS = ('crossroads', 'roundabout', 'exit', 'destination')
+KINDS = ('crossroads', 'roundabout', 'exit', 'direction', 'destination')
 ANGLES = range(-135, 136, 45)   # clockwise, 0 is straight on
 WAYS = {'crossroads': (-90, -45, 45, 90), 'roundabout': (-90, -45, 0, 45, 90)}
 STREETS = {
@@ -51,7 +56,10 @@ def head(angle, tip):
 
 
 def crossroads(route, others, y=CENTRE):
-    """Polygons, and discs as (x, y, radius). An angle for the route, more for the other streets."""
+    """Polygons, and circles as (x, y, radius) or (x, y, radius, width of the line).
+
+    One angle for the route, more for the other streets.
+    """
     centre = (CENTRE, y)
     tip = point(route, REACH, centre)
     return [line(centre, point(angle, REACH, centre), NARROW) for angle in others] + [
@@ -59,31 +67,26 @@ def crossroads(route, others, y=CENTRE):
         line(centre, point(route, REACH - HEAD, centre), WIDE), head(route, tip)]
 
 
-def arc(start, end, width, centre):
-    """A piece of the ring for every 15 degrees or so."""
-    steps = max(1, round(abs(end - start) / 15))
-    angles = [start + (end - start) * n / steps for n in range(steps + 1)]
-    inside, outside = RING - width / 2, RING + width / 2
-    return [[point(a, inside, centre), point(a, outside, centre), point(b, outside, centre), point(b, inside, centre)]
-            for a, b in zip(angles, angles[1:])]
+def arrow(route, start, centre):
+    """The route's last piece, from a point to the tip of the arrow."""
+    return [line(start, point(route, TIP - HEAD + 1, centre), WIDE), head(route, point(route, TIP, centre))]
 
 
 def roundabout(route, others):
-    """Traffic keeps to the right, so the route goes round against the clock."""
-    centre = (CENTRE, CENTRE - 2)
-    return [(*centre, RING + NARROW / 2, ORANGE), (*centre, RING - NARROW / 2, BLACK)] + [
-        line(point(angle, RING, centre), point(angle, REACH, centre), NARROW) for angle in others] + [
-        line((CENTRE, CENTRE + REACH), point(180, RING - WIDE / 2, centre), WIDE)] + arc(180, route, WIDE, centre) + [
-        line(point(route, RING - WIDE / 2, centre), point(route, REACH - HEAD + 4, centre), WIDE),
-        head(route, point(route, REACH + 3, centre))]
+    centre = (CENTRE, CENTRE - 1)
+    return [(*centre, *RING)] + [line(point(a, RING[0], centre), point(a, REACH, centre), NARROW) for a in others] + [
+        line((CENTRE, CENTRE + REACH), point(180, RING[0], centre), WIDE)] + arrow(
+        route, point(route, RING[0], centre), centre)
 
 
-def flag():
-    left, top, size = CENTRE - 16, CENTRE - REACH, 9
-    square = [(0, 0), (size, 0), (size, size), (0, size)]
-    return [line((left, top), (left, CENTRE + REACH), NARROW)] + [
-        [(left + 2 + column * size + x, top + row * size + y) for x, y in square]
-        for row in range(4) for column in range(4) if (row + column) % 2 == 0]
+def direction(angle):
+    """Where the destination lies, for places without a road to show."""
+    return arrow(angle, point(angle, -REACH), (CENTRE, CENTRE))
+
+
+def destination():
+    end = CENTRE, CENTRE - REACH + GOAL
+    return [line((CENTRE, CENTRE + REACH), end, WIDE), (*end, GOAL)]
 
 
 def rounded(metres):
@@ -104,7 +107,7 @@ class Route:
 
     def __init__(self, seed=None):
         self.random = random.Random(seed)
-        self.kinds, self.kind, self.street, self.left, self.shapes = KINDS, None, 0, 0, []
+        self.kinds, self.kind, self.street, self.left, self.bearing, self.shapes = KINDS, None, 0, 0, 0, []
 
     def next(self):
         self.kind = self.random.choice([kind for kind in self.kinds if kind != self.kind] or self.kinds)
@@ -113,17 +116,24 @@ class Route:
         if self.kind == 'exit':
             side = self.random.choice((1, 1, 1, -1))
             self.shapes = crossroads(side * 40, [0], CENTRE + 8)
+        elif self.kind == 'direction':
+            self.bearing = self.random.randrange(-60, 61, 15)
+            self.shapes = direction(self.bearing)
         elif self.kind == 'destination':
-            self.shapes = flag()
+            self.shapes = destination()
         else:
             route = self.random.choice(WAYS[self.kind])
             others = self.random.sample([a for a in ANGLES if a != route], self.random.randint(1, 3))
             self.shapes = (crossroads if self.kind == 'crossroads' else roundabout)(route, others)
 
     def drive(self, metres):
+        bend = self.left // BEND != (self.left - metres) // BEND
         self.left -= metres
         if self.left <= 0 or self.kind not in self.kinds:
             self.next()
+        elif bend and self.kind == 'direction':
+            self.bearing += self.random.choice((-30, -15, 15, 30))
+            self.shapes = direction(self.bearing)
 
 
 class Navigation:
@@ -162,18 +172,19 @@ class Navigation:
         """Into the picture nobody sees, which is then shown instead of the other."""
         hidden = PICTURE_1 + PICTURE_2 - self.shown
         self.send(CLEAR, hidden)
-        colour = None
+        self.send(COLOUR, hidden, bytes((ORANGE,)))
+        self.send(LINE_COLOUR, hidden, bytes((ORANGE,)))
+        self.send(LINE_WIDTH, hidden, b'\1')
         for n, shape in enumerate(shapes[:SHAPES]):
-            disc = not isinstance(shape, list)
-            wanted = shape[3] if disc and len(shape) > 3 else ORANGE
-            if wanted != colour:
-                colour = wanted
-                self.send(COLOUR, hidden, bytes((colour,)))
-            if disc:
-                self.send(DISC, hidden, struct.pack('>HBhhhII', n, 1, *(round(v) for v in shape[:3]), 0, 0))
-            else:
+            if isinstance(shape, list):
                 corners = b''.join(struct.pack('>hh', round(x), round(y)) for x, y in shape)
                 self.send(POLYGON, hidden, struct.pack('>HBB', n, 3, len(shape)) + corners)
+                continue
+            x, y, radius, *width = shape
+            self.send(LINE_WIDTH, hidden, bytes(width or (1,)))
+            kind = OUTLINE if width else FILLED
+            self.send(CIRCLE, hidden, struct.pack('>HBhhhII', n, kind, round(x), round(y), round(radius), 0, 3600))
+            self.send(LINE_WIDTH, hidden, b'\1')
         self.send(SHOW_OTHER, self.shown, struct.pack('>H', hidden))
         self.shown = hidden
 
