@@ -9,12 +9,15 @@ import time
 import traceback
 
 from . import coding, faults
+from .car import READY
+from .display import SCREEN_HEIGHT, SCREEN_WIDTH
 from .flash import FirmwareError, load
 from .snapshot import before_coding
 
 STEP = 40                       # ms
 BEHIND = 0.5                    # seconds after which a slow computer gives up catching up
-READY = 0x4420E8                # set when the display has started
+SERVICE_MENU, RESET_ASKED = 0x471590, 0x1AA     # its state; the program then waits for a reset that never comes here
+DARK = bytes(3 * SCREEN_WIDTH * SCREEN_HEIGHT)
 
 
 def work(inbox, outbox, folder, cache, values):
@@ -26,10 +29,15 @@ def work(inbox, outbox, folder, cache, values):
         outbox.put({'error': traceback.format_exc()})
 
 
-def run(inbox, outbox, folder, cache, values):
+def switched_on(folder, cache):
     core, car = before_coding(load(folder, cache), cache)
     coding.write_all(core)
-    glass, texts, due = True, None, time.monotonic()
+    return core, car
+
+
+def run(inbox, outbox, folder, cache, values):
+    core, car = switched_on(folder, cache)
+    glass, texts, skipped, due = True, None, 0, time.monotonic()
     window = multiprocessing.parent_process()
     # A window that was killed says no 'stop'; without this the firmware would run on forever.
     while window.is_alive():
@@ -42,12 +50,18 @@ def run(inbox, outbox, folder, cache, values):
         for name, value in values.items():
             if name == 'glass':
                 glass = value
+            elif name == 'skipped':
+                if value > skipped:
+                    car.route.next()
+                skipped = value
             else:
                 setattr(car, name, value)
         car.run(STEP)
+        if core.r32(SERVICE_MENU) == RESET_ASKED:
+            core, car = switched_on(folder, cache)
         if core.exceptions:
             raise RuntimeError('The firmware stopped at %#x' % core.exceptions[0][1])
-        news = {'picture': core.display.screen(glass)}
+        news = {'picture': core.display.screen(glass) if core.sci.lamp else DARK}
         if core.r8(READY) and core.r32(faults.TEXTS) != texts:
             texts = core.r32(faults.TEXTS)
             news['faults'] = faults.known(core)

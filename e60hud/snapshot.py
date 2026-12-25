@@ -16,7 +16,8 @@ NAMES = [*map(str, range(32)), *('FPR%d' % n for n in range(32)), 'CR', 'LR', 'C
 REGISTERS = [getattr(ppc_const, 'UC_PPC_REG_' + name) for name in NAMES]
 KEPT = {'core': ('pc', 'now', 'tb_flags', 'looked', 'fired', 'frame', 'frame_line'),
         'can': ('flags', 'read'), 'can_b': ('flags', 'read'),
-        'display': ('palette', 'colour_at'), 'sci': ('to_program', 'byte', 'frame', 'quiet', 'last', 'offered'),
+        'display': ('palette', 'colour_at'), 'sci': ('to_program', 'byte', 'frame', 'quiet', 'last', 'offered',
+                                                                 'lamp'),
         'car': ('count', 'known', 'answer', 'last_token')}
 
 
@@ -28,7 +29,7 @@ def version():
     """A snapshot is good only for the code that made it."""
     code = hashlib.sha256()
     for path in sorted(Path(__file__).parent.glob('*.py')):
-        if path.stem in ('core', 'can', 'sci', 'display', 'car', 'snapshot'):
+        if path.stem in ('core', 'can', 'sci', 'most', 'display', 'car', 'snapshot'):
             code.update(path.read_bytes())
     return code.hexdigest()
 

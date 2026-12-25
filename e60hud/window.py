@@ -6,16 +6,17 @@ from tkinter import ttk
 from PIL import Image, ImageTk
 
 from .car import (ACTIVE_CRUISE, AHEAD, CHECK_CONTROL, CRUISE, CRUISE_STATES, DISTANCES, GEARS, LANE_WARNING, LANES,
-                  LANGUAGES, M_VIEW, SPEED, TURN_SIGNALS)
+                  LANGUAGES, M_VIEW, NAVIGATION, ROUTES, SPEED, TURN_SIGNALS)
 from .display import SCREEN_HEIGHT, SCREEN_WIDTH
 from .process import Hud
 
 ZOOM, EVERY = 2, 30             # ms
 # as in the iDrive, which has no item for the speed and always asks for it
-MENU = (('Driver assistance', ACTIVE_CRUISE | CRUISE | LANE_WARNING, True), ('Check Control', CHECK_CONTROL, True),
-        ('M View', M_VIEW, False))
+MENU = (('Driver assistance', ACTIVE_CRUISE | CRUISE | LANE_WARNING, True), ('Navigation', NAVIGATION, True),
+        ('Check Control', CHECK_CONTROL, True), ('M View', M_VIEW, False))
 IDLE, TOP = 800, 8250           # rpm of a run up
 UP, DOWN = 2000, 4000           # rpm a second
+PRESS = 150                     # ms, the shortest press the HUD is sure to notice
 
 
 class Window:
@@ -50,9 +51,20 @@ class Window:
         self.ahead = self.choice(row, 'Car ahead (ACC)', AHEAD, 'none', 13)
 
         row = self.row()
+        self.guidance = self.choice(row, 'Route demo', ROUTES, 'off', 11)
+        self.skipped = 0
+        ttk.Button(row, text='Next', command=self.skip).pack(side='left')
+        self.pressed, self.pressed_at, self.let_go = False, 0, None
+        button = ttk.Button(row, text='HUD button')
+        button.pack(side='right')
+        button.bind('<ButtonPress-1>', self.press)
+        button.bind('<ButtonRelease-1>', self.release)
+        ttk.Label(row, text='hold for 10 s: service menu').pack(side='right', padx=6)
+
+        row = self.row()
         ttk.Label(row, text="The driver's menu:").pack(side='left')
         self.menu = [(self.box(row, name, on), bits) for name, bits, on in MENU]
-        self.glass = self.box(row, 'Colours as on the glass', True, 'right')
+        self.glass = self.box(row, 'As on the glass', True, 'right')
 
         self.faults, self.listed, self.on = [], [], []
         self.fault_controls()
@@ -106,7 +118,7 @@ class Window:
         side.pack(side='left', fill='both', expand=True, padx=(0, 6))
         ttk.Label(side, text=title).pack(anchor='w')
         ttk.Button(side, text=verb, command=action).pack(side='bottom', anchor='w', pady=(4, 0))
-        box = tk.Listbox(side, height=7, exportselection=False, selectmode='extended')
+        box = tk.Listbox(side, height=6, exportselection=False, selectmode='extended')
         box.pack(side='left', fill='both', expand=True)
         bar = ttk.Scrollbar(side, command=box.yview)
         bar.pack(side='right', fill='y')
@@ -151,8 +163,24 @@ class Window:
                 'cruise': self.cruise.get(), 'set_speed': self.set_speed.get(), 'distance': self.distance.get(),
                 'ahead': self.ahead.get(), 'lanes': self.lanes.get(), 'gear': self.gear.get(), 'turn': self.turn.get(),
                 'miles': self.unit.get() == 'mph', 'language': self.language.get(), 'glass': self.glass.get(),
-                'faults': list(self.on),
+                'faults': list(self.on), 'guidance': self.guidance.get(), 'skipped': self.skipped,
+                'button': self.pressed,
                 'contents': SPEED | sum(bits for value, bits in self.menu if value.get())}
+
+    def skip(self):
+        self.skipped += 1
+
+    def press(self, _):
+        if self.let_go:
+            self.root.after_cancel(self.let_go)
+        self.pressed, self.pressed_at, self.let_go = True, time.monotonic(), None
+
+    def release(self, _):
+        held = int((time.monotonic() - self.pressed_at) * 1000)
+        self.let_go = self.root.after(max(1, PRESS - held), self.open)
+
+    def open(self):
+        self.pressed, self.let_go = False, None
 
     def rev(self):
         self.run_up = time.monotonic()

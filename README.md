@@ -5,7 +5,7 @@ draws the picture is BMW's own, taken from your files; this project only plays t
 and the car around it.
 
 It is meant for looking at what the HUD can show without sitting in the car: speed, M View, Check Control messages,
-cruise control, turn signals.
+cruise control, turn signals, route guidance, the service menu.
 
 **No BMW software is included, and please do not ask for it.** You need your own copy of these two files:
 
@@ -43,19 +43,29 @@ So far it has only been tried on a Mac.
   an arrow at each marking it sees. The warning itself is felt in the steering wheel.
 - **Turn signals**, **km/h or mph**, and the **language** of the messages.
 - **M View** leaves room only for the arc, the speed, the gear and Check Control messages; the program hides the rest.
+- **Route demo:** made-up manoeuvres one after the other: crossroads, roundabouts, exits, a destination. The distance
+  falls with the road speed, **Next** skips one. The iDrive sends no arrow but polygons, discs and texts for areas of the
+  HUD, and the demo does the same; the junctions, the street names and the exact proportions are mine.
+- **HUD button:** a short press switches the projection off and on. Held for more than ten seconds it opens the HUD's
+  own service menu: identification, test pictures, inputs, voltages, fault memory, reset. There a short press goes to
+  the next item, a press of two to five seconds opens or chooses one, and five to ten seconds leave the menu. From item 3
+  on it is locked: open "Unlocking" and enter the code, which is the sum of the last five digits of the VIN. The HUD
+  here has no VIN, so the code is 0: hold the button for three seconds, and once more.
 - **The driver's menu:** the items of the iDrive menu for the HUD. The speed is not among them: the HUD could switch it
   off, but the CIC always asks for it.
 - **Check Control messages:** search by number or by words and add as many as you like. The HUD holds only one and
   forgets it after 15 seconds; the car sends all that are active in turn, and so does the emulator. How long each has in
   the car is not known here, 3 seconds is a guess. The list is read from the firmware, so it is in the language that is
   set. The numbers are BMW's Check Control numbers, not the fault codes of a diagnostic tool.
-- **Colours as on the glass:** the program draws with blue as well, but in the car none of it is seen: what is pink in
+- **As on the glass:** the program draws with blue as well, but in the car none of it is seen: what is pink in
   the picture is orange on the glass.
 
 ## What is missing
 
-- Navigation, phone and everything else that comes over MOST.
-- The brightness, the buttons, and the second processor of the HUD, of which only the sign of life is there.
+- Phone, entertainment and a real route, which come over MOST. The network itself is not there: commands are handed to
+  the program where it would have taken them from the network.
+- The brightness, and most of the second processor of the HUD: it gives its sign of life and switches the lamp.
+- The identification in the service menu, which is not in the two files.
 - The older kind of ACC, which has a message of its own (`190`) and needs another coding. It looks nearly the same.
 - Messages with a value in them, such as a distance.
 - Exact timing. The number of instructions per microsecond is a guess.
@@ -89,6 +99,7 @@ named bits are certain. Bytes count from 0, words are little endian.
 | `flash.py` | reads the programming files and unpacks the display program (NRV2B) |
 | `core.py` | the MPC5xx: [Unicorn](https://www.unicorn-engine.org) with a PowerPC 603e, and what that lacks: interrupts, time base, timers, converters |
 | `can.py`, `sci.py` | the two CAN modules; the serial line to the second processor |
+| `most.py`, `navigation.py` | the way the iDrive's drawing commands take into the program; the made-up route |
 | `display.py` | the Epson S1D13806 with its picture memory and BitBLT engine |
 | `car.py` | the other units on the bus |
 | `coding.py`, `faults.py` | the coding blocks; the list of messages |

@@ -4,11 +4,13 @@ import unittest
 
 from e60hud import coding, faults, flash
 from e60hud.__main__ import CACHE, REMEMBERED
-from e60hud.car import CHECK_CONTROL, CRUISE, LANE_WARNING, M_VIEW, SPEED
+from e60hud.car import CHECK_CONTROL, CRUISE, LANE_WARNING, M_VIEW, NAVIGATION, SPEED
+from e60hud.process import RESET_ASKED, SERVICE_MENU
 from e60hud.snapshot import before_coding
 
 FOLDER = os.environ.get('E60_HUD_FIRMWARE') or (REMEMBERED.read_text(encoding='utf-8') if REMEMBERED.exists() else None)
 LETTER, FAULT, SET_SPEED, BAR = 0x403AD4, 0x441FFE, 0x403A9F, 0x403AE6
+LOCK, UNLOCKING, RESET = 0x400B9C, 0xA2, 0xAD         # the lock of the service menu, and the states of two items
 GREEN, YELLOW, RED = b'\x00\xFF\x00', b'\xFF\xFF\x00', b'\xFF\x00\x00'
 
 
@@ -128,6 +130,63 @@ class Firmware(unittest.TestCase):
         self.car.contents = SPEED
         self.car.run(700)
         self.assertFalse(self.points(255, 90, 360, 180))
+
+    def press(self, ms):
+        self.car.button = True
+        self.car.run(ms)
+        self.car.button = False
+        self.car.run(300)
+
+    def go_down_to(self, item):
+        for _ in range(21):
+            if self.core.r32(SERVICE_MENU) == item:
+                return
+            self.press(150)
+        self.fail('no item %#x' % item)
+
+    def test_button(self):
+        self.car.run(3500)
+        self.assertTrue(self.core.sci.lamp)
+        self.press(150)
+        self.assertFalse(self.core.sci.lamp)
+        self.press(150)
+        self.assertTrue(self.core.sci.lamp)
+
+    def test_service_menu(self):
+        self.car.run(3500)
+        self.assertFalse(self.points(0, 20, 360, 90))
+        self.press(10_800)
+        self.assertTrue(self.core.sci.lamp)
+        self.assertIn(YELLOW, self.points(10, 28, 170, 45))
+        self.go_down_to(UNLOCKING)
+        self.assertEqual(self.core.r8(LOCK), 1)
+        self.press(3000)
+        self.press(3000)
+        self.assertEqual(self.core.r8(LOCK), 0)
+        self.go_down_to(RESET)
+        self.press(3000)
+        self.press(3000)
+        self.assertEqual(self.core.r32(SERVICE_MENU), RESET_ASKED)
+
+    def test_navigation(self):
+        picture, bar, words = (0, 0, 100, 100), (107, 6, 120, 95), (127, 0, 360, 106)
+        self.car.contents, self.car.guidance = SPEED | NAVIGATION, 'roundabout'
+        self.car.run(3000)
+        self.car.route.left = 1000
+        self.car.run(400)
+        self.assertTrue(self.points(*picture))
+        self.assertTrue(self.points(*words))
+        self.assertFalse(self.points(*bar))
+        lit = []
+        for left in (250, 60):
+            self.car.route.left = left
+            self.car.run(600)
+            lit.append(len(self.points(*bar)))
+        self.assertGreater(lit[0], lit[1])
+        self.assertGreater(lit[1], 0)
+        self.car.guidance = 'off'
+        self.car.run(600)
+        self.assertFalse(self.points(0, 0, 360, 100))
 
     def test_long_run(self):
         """The bus stays alive: the HUD gives up after 26 seconds without what it waits for."""

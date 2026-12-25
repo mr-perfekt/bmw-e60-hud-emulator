@@ -3,6 +3,7 @@ import unittest
 
 from e60hud import flash, sci
 from e60hud.car import Car, check_cruise, check_speed
+from e60hud.navigation import KINDS, SHAPES, Route, distance_text, rounded
 
 
 class Flash(unittest.TestCase):
@@ -27,6 +28,25 @@ class Flash(unittest.TestCase):
     def test_no_folder(self):
         with self.assertRaises(flash.FirmwareError):
             flash.find('/no/such/folder')
+
+
+class Navigation(unittest.TestCase):
+    def test_every_manoeuvre_can_be_drawn(self):
+        """The HUD takes 40 shapes and shows 100 x 100 points."""
+        route, seen = Route(1), set()
+        for _ in range(300):
+            route.next()
+            seen.add(route.kind)
+            self.assertLessEqual(len(route.shapes), SHAPES)
+            for shape in route.shapes:
+                for x, y in shape if isinstance(shape, list) else [shape[:2]]:
+                    self.assertTrue(0 <= x < 100 and 0 <= y < 100, (route.kind, x, y))
+        self.assertEqual(seen, set(KINDS))
+
+    def test_distance(self):
+        texts = [distance_text(*of) for of in ((950, False), (1000, False), (200, True), (1600, True))]
+        self.assertEqual(texts, ['950 m', '1.0 km', '220 yd', '1.0 mi'])
+        self.assertEqual([rounded(left) for left in (0.5, 291, 301, 1010)], [10, 300, 350, 1050])
 
 
 class Packer:

@@ -12,6 +12,7 @@ from unicorn.ppc_const import UC_CPU_PPC32_603E_V4_1, UC_PPC_REG_1, UC_PPC_REG_M
 
 from .can import Can
 from .display import Display
+from .most import Most
 from .sci import Sci
 
 ENTRY, EXTERNAL_INTERRUPT = 0x1D550, 0x1CE68
@@ -75,7 +76,7 @@ class Core:
             self.converter(base)
         self.display = Display(self)
         self.can, self.can_b = Can(self, CAN_A), Can(self, CAN_B)
-        self.sci = Sci(self)
+        self.sci, self.most, self.next = Sci(self), Most(self), None
         self.frame, self.frame_line = 0, False
         self.tb_flags, self.looked, self.fired = 0, 0, {}
 
@@ -219,9 +220,15 @@ class Core:
             lines |= source()
         return lines
 
+    def go_to(self, address):
+        """For a hook: stops here and goes on there."""
+        self.next = address
+        self.uc.emu_stop()
+
     def go(self, count):
         self.uc.emu_start(self.pc, 0x7F0000, count=count)
-        self.pc = self.uc.reg_read(UC_PPC_REG_PC)
+        self.pc = self.uc.reg_read(UC_PPC_REG_PC) if self.next is None else self.next
+        self.next = None
 
     def run(self, microseconds):
         uc, end = self.uc, self.now + microseconds

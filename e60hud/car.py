@@ -2,6 +2,8 @@
 
 The messages hold what this HUD's program reads from them. All other bits are only plausible.
 """
+from .navigation import KINDS, Navigation, Route
+
 # contents in 0x210 and 0x211
 SPEED, ACTIVE_CRUISE, CRUISE, CHECK_CONTROL, NAVIGATION, M_VIEW = (1 << n for n in range(6))
 LANE_WARNING = 1 << 9           # the second byte of the contents
@@ -16,11 +18,15 @@ CRUISE_ON = 0x40
 DISTANCES = {'none': 0, '1': 2, '2': 3, '3': 4, '4': 5}
 AHEAD = {'none': (0, 0), 'yellow': (0x10, 0), 'yellow, flashing': (0x40, 0), 'red': (0, 1), 'red, flashing': (0, 2)}
 LANES = {'off': 0, 'on': 0x01, 'left': 0x11, 'right': 0x05, 'both': 0x15}
+ROUTES = {'off': (), 'random': KINDS, **{kind: (kind,) for kind in KINDS}}
 TURN_SIGNALS = {'off': 0, 'left': 1, 'right': 2, 'hazard': 3}
 BLINK = 70                      # steps of 10 ms from one flash to the next
 APPEARS, GOES = 2, 1            # the state of a Check Control message
 TURN = 300                      # steps of 10 ms each message has, a guess; the HUD forgets one after 15 s
+READY = 0x4420E8                # set when the display has started; what the navigation sends before is lost
+GUIDE = 20                      # steps from one look at the route to the next
 NO_CHANGE = 0xFF
+BUTTON, PRESSED, RELEASED = 0x304A80, 0x198, 0x2F8       # the HUD's own button is an analogue input
 STEP = 10                       # ms
 
 
@@ -48,6 +54,8 @@ class Car:
         self.cruise, self.set_speed, self.distance, self.ahead = 'off', 120, 'none', 'none'
         self.faults, self.faults_before, self.shown, self.fault_at = [], [], None, 0
         self.flashing, self.flash_at = 'off', 0
+        self.button = False
+        self.guidance, self.route, self.navigation = 'off', Route(), Navigation(core.most)
         self.count, self.reported = 0, None
         self.known, self.answer, self.last_token = False, None, 0
 
@@ -77,6 +85,14 @@ class Car:
         data = bytes((alive, self.set_speed, CRUISE_STATES[self.cruise] << 2 | bool(self.miles), *AHEAD[self.ahead],
                       on | DISTANCES[self.distance], 0, 0))
         return bytes((alive | check_cruise(0x193, data),)) + data[1:]
+
+    def guide(self):
+        if not ROUTES[self.guidance]:
+            self.navigation.end()
+            return
+        self.route.kinds = ROUTES[self.guidance]
+        self.route.drive(self.speed / 3.6 * GUIDE * STEP / 1000)
+        self.navigation.guide(self.route, self.language, self.miles)
 
     def turn_signals(self):
         """One message for each flash; the HUD times the light itself."""
@@ -139,11 +155,14 @@ class Car:
         """Runs the firmware while the bus is alive."""
         for _ in range(ms // STEP):
             self.count += 1
+            self.core.analog[BUTTON] = PRESSED if self.button else RELEASED
             for n, (ident, period, data) in enumerate(self.messages()):
                 if (self.count + n) * STEP % period < STEP:
                     self.send(ident, data)
             self.turn_signals()
             self.check_control()
+            if self.count % GUIDE == 0 and self.core.r8(READY):
+                self.guide()
             self.listen()
             self.keep_ring()
             self.core.run(STEP * 1000)
