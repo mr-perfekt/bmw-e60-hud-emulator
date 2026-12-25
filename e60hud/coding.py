@@ -7,8 +7,9 @@ CODED = 0x80
 
 CONTENTS, FUNCTIONS, M_VIEW = 0x3025, 0x305A, 0x3070
 AT_FIRST = 0x5F                 # contents when nobody has chosen any, a bit each: all but M View
-# cruise control with a set speed, turn signals always; no phone and no entertainment, which nobody here would send
-WITH = bytes.fromhex('00 FF 92 71 51 CA')
+# cruise control with a set speed, lane departure warning in the looks A and D, turn signals always; no phone and no
+# entertainment, which nobody here would send
+WITH = bytes.fromhex('40 FF 92 71 51 CA')
 AUTOMATIC = 0xFE
 # seven engine speeds in steps of 50 rpm, then their seven places on the arc; without them M View draws no scale
 ARC = bytes.fromhex('0E 3C 64 9B 9F A2 A5  D2 B4 87 3B 2E 21 14')

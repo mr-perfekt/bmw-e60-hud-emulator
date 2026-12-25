@@ -4,7 +4,7 @@ import unittest
 
 from e60hud import coding, faults, flash
 from e60hud.__main__ import CACHE, REMEMBERED
-from e60hud.car import CHECK_CONTROL, CRUISE, M_VIEW, SPEED
+from e60hud.car import CHECK_CONTROL, CRUISE, LANE_WARNING, M_VIEW, SPEED
 from e60hud.snapshot import before_coding
 
 FOLDER = os.environ.get('E60_HUD_FIRMWARE') or (REMEMBERED.read_text(encoding='utf-8') if REMEMBERED.exists() else None)
@@ -114,6 +114,20 @@ class Firmware(unittest.TestCase):
         self.car.contents = SPEED
         self.car.run(700)
         self.assertFalse(self.points(190, 90, 360, 180))
+
+    def test_lane_departure(self):
+        left, right = (255, 130, 285, 147), (330, 130, 360, 147)
+        self.car.contents, self.car.lanes = SPEED | LANE_WARNING, 'on'
+        self.car.run(4000)
+        lines = {side: len(self.points(*side)) for side in (left, right)}
+        self.assertTrue(self.points(255, 147, 360, 180))
+        for lanes, more in (('left', {left}), ('right', {right}), ('both', {left, right})):
+            self.car.lanes = lanes
+            self.car.run(1200)
+            self.assertEqual({side for side in lines if len(self.points(*side)) > lines[side]}, more, lanes)
+        self.car.contents = SPEED
+        self.car.run(700)
+        self.assertFalse(self.points(255, 90, 360, 180))
 
     def test_long_run(self):
         """The bus stays alive: the HUD gives up after 26 seconds without what it waits for."""

@@ -5,14 +5,14 @@ from tkinter import ttk
 
 from PIL import Image, ImageTk
 
-from .car import (ACTIVE_CRUISE, AHEAD, CHECK_CONTROL, CRUISE, CRUISE_STATES, DISTANCES, GEARS, LANGUAGES, M_VIEW,
-                  SPEED, TURN_SIGNALS)
+from .car import (ACTIVE_CRUISE, AHEAD, CHECK_CONTROL, CRUISE, CRUISE_STATES, DISTANCES, GEARS, LANE_WARNING, LANES,
+                  LANGUAGES, M_VIEW, SPEED, TURN_SIGNALS)
 from .display import SCREEN_HEIGHT, SCREEN_WIDTH
 from .process import Hud
 
 ZOOM, EVERY = 2, 30             # ms
 # as in the iDrive, which has no item for the speed and always asks for it
-MENU = (('Driver assistance', ACTIVE_CRUISE | CRUISE, True), ('Check Control', CHECK_CONTROL, True),
+MENU = (('Driver assistance', ACTIVE_CRUISE | CRUISE | LANE_WARNING, True), ('Check Control', CHECK_CONTROL, True),
         ('M View', M_VIEW, False))
 IDLE, TOP = 800, 8250           # rpm of a run up
 UP, DOWN = 2000, 4000           # rpm a second
@@ -40,8 +40,8 @@ class Window:
         row = self.row()
         self.gear = self.choice(row, 'Gear', GEARS, 'none', 5)
         self.turn = self.choice(row, 'Turn signal', TURN_SIGNALS, 'off', 7)
+        self.lanes = self.choice(row, 'Lane departure', LANES, 'off', 5)
         self.unit = self.choice(row, 'Unit', ('km/h', 'mph'), 'km/h', 5)
-        self.language = self.choice(row, 'Language', LANGUAGES, 'English (UK)', 12)
         ttk.Button(row, text='Rev up', command=self.rev).pack(side='right')
 
         row = self.row()
@@ -95,6 +95,7 @@ class Window:
         field = ttk.Entry(row, textvariable=self.wanted, width=20)
         field.pack(side='left', padx=6)
         field.bind('<Return>', lambda _: self.add_faults())
+        self.language = self.choice(row, 'Language', LANGUAGES, 'English (UK)', 12)
         row = self.row()
         self.known = self.fault_list(row, 'All messages', 'Add', self.add_faults)
         self.active = self.fault_list(row, 'Active, shown in turn', 'Remove', self.remove_faults)
@@ -148,7 +149,7 @@ class Window:
     def values(self):
         return {'rpm': self.rpm.get(), 'speed': self.speed.get(), 'warning': self.warning.get(),
                 'cruise': self.cruise.get(), 'set_speed': self.set_speed.get(), 'distance': self.distance.get(),
-                'ahead': self.ahead.get(), 'gear': self.gear.get(), 'turn': self.turn.get(),
+                'ahead': self.ahead.get(), 'lanes': self.lanes.get(), 'gear': self.gear.get(), 'turn': self.turn.get(),
                 'miles': self.unit.get() == 'mph', 'language': self.language.get(), 'glass': self.glass.get(),
                 'faults': list(self.on),
                 'contents': SPEED | sum(bits for value, bits in self.menu if value.get())}

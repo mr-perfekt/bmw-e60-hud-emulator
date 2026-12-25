@@ -38,8 +38,11 @@ So far it has only been tried on a Mac.
 - **Rev up** runs the engine speed up and down once.
 - **Gear:** P, R, N, 1 to 7. The HUD shows it in M View only, and P as an empty place.
 - **Cruise control:** the set speed, green while the car keeps it and orange when it is interrupted. With active cruise
-  control (ACC) also the distance, in four steps, and the car ahead. The HUD shows none of this in M View.
+  control (ACC) also the distance, in four steps, and the car ahead.
+- **Lane departure:** the display of the lane departure warning (KaFAS camera; TLC in BMW's coding): lines when it is on,
+  an arrow at each marking it sees. The warning itself is felt in the steering wheel.
 - **Turn signals**, **km/h or mph**, and the **language** of the messages.
+- **M View** leaves room only for the arc, the speed, the gear and Check Control messages; the program hides the rest.
 - **The driver's menu:** the items of the iDrive menu for the HUD. The speed is not among them: the HUD could switch it
   off, but the CIC always asks for it.
 - **Check Control messages:** search by number or by words and add as many as you like. The HUD holds only one and
@@ -57,7 +60,8 @@ So far it has only been tried on a Mac.
 - Messages with a value in them, such as a distance.
 - Exact timing. The number of instructions per microsecond is a guess.
 
-The coding is fixed: M View on, cruise control with a set speed, turn signals on. It is not the coding of your car.
+The coding is fixed: M View available, cruise control with a set speed, lane departure warning in the looks A and D,
+turn signals on. It is not the coding of your car.
 
 ## Messages on the bus
 
@@ -71,9 +75,10 @@ named bits are certain. Bytes count from 0, words are little endian.
 | `1B4` | bytes 0 and 1: speed times 10 in 12 bits; byte 2 bits 2 to 4 hide the cruise control; byte 7 check |
 | `1D2` | byte 0: lever in the low half (1 P, 2 R, 4 N, 8 D), inverted in the high half; byte 1 high half: gear plus 4 |
 | `1F6` | turn signals: byte 0 bits 4 and 5: 1 left, 2 right, 3 both; one message for each flash |
-| `210` | from the iDrive: byte 0 contents, a bit each: speed, ACC, cruise control, Check Control, navigation, M View |
+| `210` | from the iDrive: byte 0 contents, a bit each: speed, ACC, cruise control, Check Control, navigation, M View; byte 2 bit 1: lane departure warning |
 | `211` | the HUD's answer, contents in byte 3 |
 | `2F7` | byte 0: language; byte 2 bits 6 and 7: 1 km/h, 2 mph |
+| `327` | lane departure warning: byte 0 low half a counter; byte 1 bits 0 and 1: 1 on, bits 2 and 3: 1 right, bits 4 and 5: 1 left |
 | `332` | byte 0: start of the warning field in steps of 50 rpm |
 | `338` | Check Control: bytes 0 and 1 number; byte 2 is 2 when it appears and 1 when it goes |
 

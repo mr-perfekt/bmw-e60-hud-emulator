@@ -4,6 +4,7 @@ The messages hold what this HUD's program reads from them. All other bits are on
 """
 # contents in 0x210 and 0x211
 SPEED, ACTIVE_CRUISE, CRUISE, CHECK_CONTROL, NAVIGATION, M_VIEW = (1 << n for n in range(6))
+LANE_WARNING = 1 << 9           # the second byte of the contents
 KMH, MPH = 0x40, 0x80
 LANGUAGES = {'English (UK)': 2, 'English (US)': 3, 'German': 1, 'French': 6, 'Italian': 5, 'Spanish': 4, 'Dutch': 8}
 PARK, REVERSE, NEUTRAL, DRIVE = 1, 2, 4, 8
@@ -14,6 +15,7 @@ CRUISE_STATES = {'off': 0, 'active': 1, 'interrupted': 0}         # the colour o
 CRUISE_ON = 0x40
 DISTANCES = {'none': 0, '1': 2, '2': 3, '3': 4, '4': 5}
 AHEAD = {'none': (0, 0), 'yellow': (0x10, 0), 'yellow, flashing': (0x40, 0), 'red': (0, 1), 'red, flashing': (0, 2)}
+LANES = {'off': 0, 'on': 0x01, 'left': 0x11, 'right': 0x05, 'both': 0x15}
 TURN_SIGNALS = {'off': 0, 'left': 1, 'right': 2, 'hazard': 3}
 BLINK = 70                      # steps of 10 ms from one flash to the next
 APPEARS, GOES = 2, 1            # the state of a Check Control message
@@ -42,7 +44,7 @@ class Car:
         self.core = core
         self.rpm, self.speed, self.warning = 800, 0, 7750
         self.contents, self.miles, self.language = SPEED | CHECK_CONTROL, False, 'English (UK)'
-        self.gear, self.turn = 'none', 'off'
+        self.gear, self.turn, self.lanes = 'none', 'off', 'off'
         self.cruise, self.set_speed, self.distance, self.ahead = 'off', 120, 'none', 'none'
         self.faults, self.faults_before, self.shown, self.fault_at = [], [], None, 0
         self.flashing, self.flash_at = 'off', 0
@@ -55,12 +57,13 @@ class Car:
         yield 0x130, 100, bytes((0x45, 0x42, 0x69, 0x8F, 0xE2))             # ignition on
         yield 0x0AA, 20, bytes((0x5F, 0x59, 0xFF, 0x00, engine & 0xFF, engine >> 8, 0x80, 0x99))
         yield 0x332, 200, bytes((int(self.warning / 50), 0xFF))
-        yield 0x210, 100, bytes((self.contents, NO_CHANGE, NO_CHANGE))
+        yield 0x210, 100, bytes((self.contents & 0xFF, NO_CHANGE, self.contents >> 8))
         yield 0x1A0, 20, bytes((road & 0xFF, 0x80 | road >> 8, 0, 0, 0, 0, 0, 0))
         shown = bytes((road & 0xFF, 0xD0 | road >> 8, 0xE0, 0x30 | self.count // 10 & 0xF, 0xFF, 0, 0))
         yield 0x1B4, 100, shown + bytes((check_speed(0x1B4, shown),))
         yield 0x2F7, 500, bytes((LANGUAGES[self.language], 0, MPH if self.miles else KMH, 0xFF, 0xFF, 0xFF))
         yield 0x193, 100, self.cruise_control()
+        yield 0x327, 500, bytes((0x50 | self.count // 50 % 15, 0x40 | LANES[self.lanes], 0x28, 0xF1))
         if GEARS[self.gear]:
             lever, gear = GEARS[self.gear]
             yield 0x1D2, 100, bytes(((lever ^ 0xF) << 4 | lever, gear << 4 | 0xC, 0x8F, 0x0C, 0xF0))
