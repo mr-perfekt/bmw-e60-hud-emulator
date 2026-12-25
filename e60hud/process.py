@@ -1,7 +1,8 @@
 """The HUD's firmware in a process of its own, no faster than real time.
 
 inbox:   {name of a value of the car: value}, or None to stop
-outbox:  {'picture': RGB bytes} and {'faults': [(number, text)]}, or {'error': text}
+outbox:  {'picture': RGB bytes}, {'faults': [(number, text)]} and {'held': seconds the button is down},
+         or {'error': text}
 """
 import multiprocessing
 import queue
@@ -15,6 +16,7 @@ from .flash import FirmwareError, load
 from .snapshot import before_coding
 
 STEP = 40                       # ms
+PRESS = 160                     # ms of the firmware's time the button stays as it is, so that it sees every click
 BEHIND = 0.5                    # seconds after which a slow computer gives up catching up
 SERVICE_MENU, RESET_ASKED = 0x471590, 0x1AA     # its state; the program then waits for a reset that never comes here
 DARK = bytes(3 * SCREEN_WIDTH * SCREEN_HEIGHT)
@@ -38,14 +40,17 @@ def switched_on(folder, cache):
 def run(inbox, outbox, folder, cache, values):
     core, car = switched_on(folder, cache)
     glass, texts, shown, skipped, due = True, None, None, 0, time.monotonic()
+    clock, next_change, pressed = 0, 0, None
     window = multiprocessing.parent_process()
     # A window that was killed says no 'stop'; without this the firmware would run on forever.
     while window.is_alive():
-        while not inbox.empty():
+        while clock >= next_change and not inbox.empty():
             told = inbox.get()
             if told is None:
                 outbox.cancel_join_thread()
                 return
+            if 'button' in told:
+                next_change, pressed = clock + PRESS, clock if told['button'] else None
             values.update(told)
         for name, value in values.items():
             if name == 'glass':
@@ -57,6 +62,7 @@ def run(inbox, outbox, folder, cache, values):
             else:
                 setattr(car, name, value)
         car.run(STEP)
+        clock += STEP
         if core.r32(SERVICE_MENU) == RESET_ASKED:
             core, car = switched_on(folder, cache)
         if core.exceptions:
@@ -67,6 +73,8 @@ def run(inbox, outbox, folder, cache, values):
         if core.r8(READY) and core.r32(faults.TEXTS) != texts:
             texts = core.r32(faults.TEXTS)
             news['faults'] = faults.known(core)
+        if pressed is not None:         # in the firmware's time, which falls behind on a slow computer
+            news['held'] = (clock - pressed) / 1000
         if news and tell(outbox, news):
             shown = picture
         due += STEP / 1000

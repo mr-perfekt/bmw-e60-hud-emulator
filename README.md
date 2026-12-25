@@ -52,9 +52,10 @@ So far it has only been tried on a Mac.
   the street names and most of the proportions are mine.
 - **HUD button:** a short press switches the projection off and on. Held for more than ten seconds it opens the HUD's
   own service menu: identification, test pictures, inputs, voltages, fault memory, reset. There a short press goes to
-  the next item, a press of two to five seconds opens or chooses one, and five to ten seconds leave the menu. From item
-  3 on it is locked: open "Unlocking" and enter the code, which is the sum of the last five digits of the VIN. The HUD
-  here has no VIN, so the code is 0: hold the button for three seconds, and once more.
+  the next item, a press of three to five seconds opens or chooses one, and seven to ten seconds leave the menu. While
+  the button is held, the window says what letting go would do. From item 3 on it is locked: open "Unlocking" and enter
+  the code, which is the sum of the last five digits of the VIN. The HUD here has no VIN, so the code is 0: hold the
+  button for three seconds, and once more.
 - **The driver's menu:** the items of the iDrive menu for the HUD. The speed is not among them: the HUD could switch it
   off, but the CIC always asks for it.
 - **Check Control messages:** search by number or by words and add as many as you like. The HUD holds only one and

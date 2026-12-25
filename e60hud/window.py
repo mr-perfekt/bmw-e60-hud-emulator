@@ -16,7 +16,10 @@ MENU = (('Driver assistance', ACTIVE_CRUISE | CRUISE | LANE_WARNING, True), ('Na
         ('Check Control', CHECK_CONTROL, True), ('M View', M_VIEW, False))
 IDLE, TOP = 800, 8250           # rpm of a run up
 UP, DOWN = 2000, 4000           # rpm a second
-PRESS = 150                     # ms, the shortest press the HUD is sure to notice
+# what letting go of the button does after so many seconds, with some room above the firmware's own times
+PRESSES = ((10.6, 'open or leave the service menu'), (6.5, 'leave the service menu'), (2.4, 'open or choose'),
+           (0, 'next, or projection on and off'))
+HINT = 'click: next; 3 s: open; 8 s: leave; 11 s: service menu'
 
 
 class Window:
@@ -54,12 +57,12 @@ class Window:
         self.guidance = self.choice(row, 'Route demo', ROUTES, 'off', 11)
         self.skipped = 0
         ttk.Button(row, text='Next', command=self.skip).pack(side='left')
-        self.pressed, self.pressed_at, self.let_go = False, 0, None
-        button = ttk.Button(row, text='HUD button')
-        button.pack(side='right')
-        button.bind('<ButtonPress-1>', self.press)
-        button.bind('<ButtonRelease-1>', self.release)
-        ttk.Label(row, text='hold for 10 s: service menu').pack(side='right', padx=6)
+        self.button, self.pressed = ttk.Button(row, text='HUD button'), False
+        self.button.pack(side='right')
+        self.button.bind('<ButtonPress-1>', self.press)
+        self.button.bind('<ButtonRelease-1>', self.release)
+        self.hint = ttk.Label(row, text=HINT)
+        self.hint.pack(side='right', padx=6)
 
         row = self.row()
         ttk.Label(row, text="The driver's menu:").pack(side='left')
@@ -164,23 +167,19 @@ class Window:
                 'ahead': self.ahead.get(), 'lanes': self.lanes.get(), 'gear': self.gear.get(), 'turn': self.turn.get(),
                 'miles': self.unit.get() == 'mph', 'language': self.language.get(), 'glass': self.glass.get(),
                 'faults': list(self.on), 'guidance': self.guidance.get(), 'skipped': self.skipped,
-                'button': self.pressed,
                 'contents': SPEED | sum(bits for value, bits in self.menu if value.get())}
 
     def skip(self):
         self.skipped += 1
 
     def press(self, _):
-        if self.let_go:
-            self.root.after_cancel(self.let_go)
-        self.pressed, self.pressed_at, self.let_go = True, time.monotonic(), None
+        self.pressed = True
+        self.hud.tell({'button': True})
 
     def release(self, _):
-        held = int((time.monotonic() - self.pressed_at) * 1000)
-        self.let_go = self.root.after(max(1, PRESS - held), self.open)
-
-    def open(self):
-        self.pressed, self.let_go = False, None
+        self.pressed = False
+        self.hud.tell({'button': False})
+        self.hint.config(text=HINT)
 
     def rev(self):
         self.run_up = time.monotonic()
@@ -203,6 +202,9 @@ class Window:
             self.hud.tell(values)
             self.told = values
         news = self.hud.news()
+        if self.pressed and 'held' in news:
+            held = news['held']
+            self.hint.config(text='%.1f s: %s' % (held, next(text for least, text in PRESSES if held >= least)))
         if 'picture' in news:
             image = Image.frombytes('RGB', (SCREEN_WIDTH, SCREEN_HEIGHT), news['picture'])
             self.shown = ImageTk.PhotoImage(image.resize((SCREEN_WIDTH * ZOOM, SCREEN_HEIGHT * ZOOM), Image.BILINEAR))

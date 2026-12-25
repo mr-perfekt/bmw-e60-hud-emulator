@@ -1,11 +1,12 @@
 """The HUD's firmware itself. Needs its files: E60_HUD_FIRMWARE, or the folder the window was last started with."""
 import os
+import time
 import unittest
 
 from e60hud import coding, faults, flash
 from e60hud.__main__ import CACHE, REMEMBERED
 from e60hud.car import CHECK_CONTROL, CRUISE, LANE_WARNING, M_VIEW, NAVIGATION, SPEED
-from e60hud.process import RESET_ASKED, SERVICE_MENU
+from e60hud.process import DARK, RESET_ASKED, SERVICE_MENU, Hud
 from e60hud.snapshot import before_coding
 
 FOLDER = os.environ.get('E60_HUD_FIRMWARE') or (REMEMBERED.read_text(encoding='utf-8') if REMEMBERED.exists() else None)
@@ -151,6 +152,24 @@ class Firmware(unittest.TestCase):
         self.assertFalse(self.core.sci.lamp)
         self.press(150)
         self.assertTrue(self.core.sci.lamp)
+
+    def test_clicks_faster_than_the_firmware_looks(self):
+        hud = Hud(FOLDER, CACHE, {'speed': 50})
+        self.addCleanup(hud.stop)
+        self.assertNotIn(self.last_picture(hud, 6), (None, DARK))
+        for clicks, dark in ((3, True), (2, True), (1, False)):
+            for _ in range(clicks):
+                hud.tell({'button': True})
+                hud.tell({'button': False})
+            self.assertEqual(self.last_picture(hud, 2.5) == DARK, dark, clicks)
+
+    @staticmethod
+    def last_picture(hud, seconds):
+        picture, end = None, time.monotonic() + seconds
+        while time.monotonic() < end:
+            picture = hud.news().get('picture', picture)
+            time.sleep(.03)
+        return picture
 
     def test_service_menu(self):
         self.car.run(3500)
