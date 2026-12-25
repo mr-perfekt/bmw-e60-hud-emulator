@@ -3,11 +3,12 @@ import time
 import tkinter as tk
 from tkinter import ttk
 
-from PIL import Image, ImageTk
+from PIL import Image
 
 from .car import (ACTIVE_CRUISE, AHEAD, CHECK_CONTROL, CRUISE, CRUISE_STATES, DISTANCES, GEARS, LANE_WARNING, LANES,
                   LANGUAGES, M_VIEW, NAVIGATION, ROUTES, SPEED, TURN_SIGNALS)
 from .display import SCREEN_HEIGHT, SCREEN_WIDTH
+from .picture import SIZES, Picture
 from .process import Hud
 
 ZOOM, EVERY = 2, 30             # ms
@@ -27,12 +28,13 @@ class Window:
         self.root = tk.Tk()
         self.root.title('BMW E60 head-up display')
         self.root.resizable(False, False)
-        self.picture = tk.Label(self.root, bg='black', width=SCREEN_WIDTH * ZOOM, height=SCREEN_HEIGHT * ZOOM)
-        self.shown = ImageTk.PhotoImage(Image.new('RGB', (SCREEN_WIDTH * ZOOM, SCREEN_HEIGHT * ZOOM)))
-        self.picture.config(image=self.shown)
+        self.picture = Picture(self.root, SCREEN_WIDTH, SCREEN_HEIGHT, ZOOM)
         self.picture.pack()
-        self.message = ttk.Label(self.root, text='Starting the firmware ...', wraplength=SCREEN_WIDTH * ZOOM - 24)
-        self.message.pack(fill='x', padx=12, pady=(6, 0))
+        row = self.row()
+        self.message = ttk.Label(row, text='Starting the firmware ...', wraplength=SCREEN_WIDTH * ZOOM - 230)
+        self.message.pack(side='left')
+        for size in reversed(SIZES):
+            ttk.Radiobutton(row, text=size, value=size, variable=self.picture.size).pack(side='right', padx=4)
 
         row = self.row()
         self.speed = self.slider(row, 'Road speed, km/h', 0, 330, 1, 50)
@@ -206,9 +208,7 @@ class Window:
             held = news['held']
             self.hint.config(text='%.1f s: %s' % (held, next(text for least, text in PRESSES if held >= least)))
         if 'picture' in news:
-            image = Image.frombytes('RGB', (SCREEN_WIDTH, SCREEN_HEIGHT), news['picture'])
-            self.shown = ImageTk.PhotoImage(image.resize((SCREEN_WIDTH * ZOOM, SCREEN_HEIGHT * ZOOM), Image.BILINEAR))
-            self.picture.config(image=self.shown)
+            self.picture.show(Image.frombytes('RGB', (SCREEN_WIDTH, SCREEN_HEIGHT), news['picture']))
         if 'faults' in news:
             self.faults = news['faults']
             self.list_faults()

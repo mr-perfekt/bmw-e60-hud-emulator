@@ -56,6 +56,8 @@ So far it has only been tried on a Mac.
   the button is held, the window says what letting go would do. From item 3 on it is locked: open "Unlocking" and enter
   the code, which is the sum of the last five digits of the VIN. The HUD here has no VIN, so the code is 0: hold the
   button for three seconds, and once more.
+- **large, 100%, 2x:** the size of the picture. At 100% one point of the HUD is one point of your screen, at 2x it is
+  two by two, both without smoothing. The HUD has 360 x 180 points.
 - **The driver's menu:** the items of the iDrive menu for the HUD. The speed is not among them: the HUD could switch it
   off, but the CIC always asks for it.
 - **Check Control messages:** search by number or by words and add as many as you like. The HUD holds only one and
@@ -108,7 +110,7 @@ named bits are certain. Bytes count from 0, words are little endian.
 | `display.py` | the Epson S1D13806 with its picture memory and BitBLT engine |
 | `car.py` | the other units on the bus |
 | `coding.py`, `faults.py` | the coding blocks; the list of messages |
-| `snapshot.py`, `process.py`, `window.py` | the kept start, the process, the window |
+| `snapshot.py`, `process.py`, `window.py`, `picture.py` | the kept start, the process, the window and its picture |
 
 ## Tests
 
