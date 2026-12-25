@@ -3,13 +3,17 @@
 The messages hold what this HUD's program reads from them. All other bits are only plausible.
 """
 # contents in 0x210 and 0x211
-SPEED, DISTANCE, CRUISE, CHECK_CONTROL, NAVIGATION, M_VIEW = (1 << n for n in range(6))
+SPEED, ACTIVE_CRUISE, CRUISE, CHECK_CONTROL, NAVIGATION, M_VIEW = (1 << n for n in range(6))
 KMH, MPH = 0x40, 0x80
 LANGUAGES = {'English (UK)': 2, 'English (US)': 3, 'German': 1, 'French': 6, 'Italian': 5, 'Spanish': 4, 'Dutch': 8}
 PARK, REVERSE, NEUTRAL, DRIVE = 1, 2, 4, 8
 # lever and gear; the program takes a gear n as n + 4
 GEARS = {'none': None, 'P': (PARK, 0), 'R': (REVERSE, 0), 'N': (NEUTRAL, 0),
          **{str(n): (DRIVE, n + 4) for n in range(1, 8)}}
+CRUISE_STATES = {'off': 0, 'active': 1, 'interrupted': 0}         # the colour of the set speed: 1 green, 0 orange
+CRUISE_ON = 0x40
+DISTANCES = {'none': 0, '1': 2, '2': 3, '3': 4, '4': 5}
+AHEAD = {'none': (0, 0), 'yellow': (0x10, 0), 'yellow, flashing': (0x40, 0), 'red': (0, 1), 'red, flashing': (0, 2)}
 TURN_SIGNALS = {'off': 0, 'left': 1, 'right': 2, 'hazard': 3}
 BLINK = 70                      # steps of 10 ms from one flash to the next
 APPEARS, GOES = 2, 1            # the state of a Check Control message
@@ -36,8 +40,9 @@ class Car:
     def __init__(self, core):
         self.core = core
         self.rpm, self.speed, self.warning = 800, 0, 7750
-        self.contents, self.miles, self.language = SPEED | CRUISE | CHECK_CONTROL | M_VIEW, False, 'English (UK)'
-        self.gear, self.turn, self.cruise = 'none', 'off', 0
+        self.contents, self.miles, self.language = SPEED | CHECK_CONTROL | M_VIEW, False, 'English (UK)'
+        self.gear, self.turn = 'none', 'off'
+        self.cruise, self.set_speed, self.distance, self.ahead = 'off', 120, 'none', 'none'
         self.faults, self.flashing, self.flash_at = [], 'off', 0
         self.count, self.reported = 0, None
         self.known, self.answer, self.last_token = False, None, 0
@@ -63,7 +68,9 @@ class Car:
 
     def cruise_control(self):
         alive = self.count // 10 % 15 << 4
-        data = bytes((alive, self.cruise, 1 if self.miles else 0, 0, 0, 0x40 if self.cruise else 0, 0, 0))
+        on = CRUISE_ON if self.cruise != 'off' else 0
+        data = bytes((alive, self.set_speed, CRUISE_STATES[self.cruise] << 2 | bool(self.miles), *AHEAD[self.ahead],
+                      on | DISTANCES[self.distance], 0, 0))
         return bytes((alive | check_cruise(0x193, data),)) + data[1:]
 
     def turn_signals(self):

@@ -5,12 +5,14 @@ from tkinter import ttk
 
 from PIL import Image, ImageTk
 
-from .car import CHECK_CONTROL, CRUISE, GEARS, LANGUAGES, M_VIEW, SPEED, TURN_SIGNALS
+from .car import (ACTIVE_CRUISE, AHEAD, CHECK_CONTROL, CRUISE, CRUISE_STATES, DISTANCES, GEARS, LANGUAGES, M_VIEW,
+                  SPEED, TURN_SIGNALS)
 from .display import SCREEN_HEIGHT, SCREEN_WIDTH
 from .process import Hud
 
 ZOOM, EVERY = 2, 30             # ms
-MENU = (('Speed', SPEED), ('Cruise control', CRUISE), ('Check Control', CHECK_CONTROL), ('M View', M_VIEW))
+# as in the iDrive, which has no item for the speed and always asks for it
+MENU = (('Driver assistance', ACTIVE_CRUISE | CRUISE), ('Check Control', CHECK_CONTROL), ('M View', M_VIEW))
 IDLE, TOP = 800, 8250           # rpm of a run up
 UP, DOWN = 2000, 4000           # rpm a second
 
@@ -30,7 +32,7 @@ class Window:
         self.speed = self.slider('Road speed, km/h', 0, 330, 1, 50)
         self.rpm = self.slider('Engine speed, rpm', 0, 9000, 10, IDLE)
         self.warning = self.slider('Warning field from, rpm (rises as the engine warms up)', 4000, 9000, 50, 7750)
-        self.cruise = self.slider('Cruise control set to (0: off)', 0, 250, 1, 0)
+        self.set_speed = self.slider('Set speed of the cruise control', 10, 250, 1, 120)
 
         row = self.row()
         self.gear = self.choice(row, 'Gear', GEARS, 'none', 5)
@@ -40,8 +42,13 @@ class Window:
         ttk.Button(row, text='Rev up', command=self.rev).pack(side='right')
 
         row = self.row()
+        self.cruise = self.choice(row, 'Cruise control', CRUISE_STATES, 'off', 10)
+        self.distance = self.choice(row, 'Distance (ACC)', DISTANCES, 'none', 5)
+        self.ahead = self.choice(row, 'Car ahead (ACC)', AHEAD, 'none', 13)
+
+        row = self.row()
         ttk.Label(row, text="The driver's menu:").pack(side='left')
-        self.menu = [(self.box(row, name, True), bit) for name, bit in MENU]
+        self.menu = [(self.box(row, name, True), bits) for name, bits in MENU]
         self.glass = self.box(row, 'Colours as on the glass', True, 'right')
 
         self.faults, self.listed, self.on = [], [], set()
@@ -120,9 +127,10 @@ class Window:
 
     def values(self):
         return {'rpm': self.rpm.get(), 'speed': self.speed.get(), 'warning': self.warning.get(),
-                'cruise': self.cruise.get(), 'gear': self.gear.get(), 'turn': self.turn.get(),
+                'cruise': self.cruise.get(), 'set_speed': self.set_speed.get(), 'distance': self.distance.get(),
+                'ahead': self.ahead.get(), 'gear': self.gear.get(), 'turn': self.turn.get(),
                 'miles': self.unit.get() == 'mph', 'language': self.language.get(), 'glass': self.glass.get(),
-                'contents': sum(bit for value, bit in self.menu if value.get())}
+                'contents': SPEED | sum(bits for value, bits in self.menu if value.get())}
 
     def rev(self):
         self.run_up = time.monotonic()

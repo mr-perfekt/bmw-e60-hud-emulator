@@ -37,9 +37,11 @@ So far it has only been tried on a Mac.
   lowers that one while the engine is cold.
 - **Rev up** runs the engine speed up and down once.
 - **Gear:** P, R, N, 1 to 7. The HUD shows it in M View only, and P as an empty place.
-- **Cruise control:** the set speed. The HUD does not show it in M View.
+- **Cruise control:** the set speed, green while the car keeps it and orange when it is interrupted. With active cruise
+  control (ACC) also the distance, in four steps, and the car ahead. The HUD shows none of this in M View.
 - **Turn signals**, **km/h or mph**, and the **language** of the messages.
-- **The driver's menu:** what is switched on in the iDrive menu for the HUD.
+- **The driver's menu:** the items of the iDrive menu for the HUD. The speed is not among them: the HUD could switch it
+  off, but the CIC always asks for it.
 - **Check Control messages:** search by number or by words and press Show. The list is read from the firmware, so it is
   in the language that is set. The numbers are BMW's Check Control numbers, not the fault codes of a diagnostic tool.
 - **Colours as on the glass:** the program draws with blue as well, but in the car none of it is seen: what is pink in
@@ -49,7 +51,7 @@ So far it has only been tried on a Mac.
 
 - Navigation, phone and everything else that comes over MOST.
 - The brightness, the buttons, and the second processor of the HUD, of which only the sign of life is there.
-- Active cruise control with its distance display.
+- The older kind of ACC, which has a message of its own (`190`) and needs another coding. It looks nearly the same.
 - Messages with a value in them, such as a distance.
 - Exact timing. The number of instructions per microsecond is a guess.
 
@@ -63,11 +65,11 @@ named bits are certain. Bytes count from 0, words are little endian.
 | Id | Content |
 |---|---|
 | `0AA` | bytes 4 and 5: engine speed times 4 |
-| `193` | cruise control: byte 0 counter and check; byte 1 set speed; byte 2 bit 0 set for mph; byte 5 bits 6 and 7 are `01` when active |
+| `193` | cruise control: byte 0 counter and check; byte 1 set speed; byte 2 bit 0 set for mph, bits 2 and 3 the colour of the set speed (0 orange, 1 green, 2 hidden); byte 3 bit 4 car ahead yellow, bit 6 the same flashing; byte 4 car ahead red (1) or red flashing (2); byte 5 bits 0 to 2 distance (2 to 5), bits 6 and 7 are `01` when switched on |
 | `1B4` | bytes 0 and 1: speed times 10 in 12 bits; byte 2 bits 2 to 4 hide the cruise control; byte 7 check |
 | `1D2` | byte 0: lever in the low half (1 P, 2 R, 4 N, 8 D), inverted in the high half; byte 1 high half: gear plus 4 |
 | `1F6` | turn signals: byte 0 bits 4 and 5: 1 left, 2 right, 3 both; one message for each flash |
-| `210` | from the iDrive: byte 0 contents, a bit each: speed, distance, cruise control, Check Control, navigation, M View |
+| `210` | from the iDrive: byte 0 contents, a bit each: speed, ACC, cruise control, Check Control, navigation, M View |
 | `211` | the HUD's answer, contents in byte 3 |
 | `2F7` | byte 0: language; byte 2 bits 6 and 7: 1 km/h, 2 mph |
 | `332` | byte 0: start of the warning field in steps of 50 rpm |

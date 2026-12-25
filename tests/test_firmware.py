@@ -9,7 +9,7 @@ from e60hud.snapshot import before_coding
 
 FOLDER = os.environ.get('E60_HUD_FIRMWARE') or (REMEMBERED.read_text(encoding='utf-8') if REMEMBERED.exists() else None)
 LETTER, FAULT, SET_SPEED, BAR = 0x403AD4, 0x441FFE, 0x403A9F, 0x403AE6
-GREEN = b'\x00\xFF\x00'
+GREEN, YELLOW, RED = b'\x00\xFF\x00', b'\xFF\xFF\x00', b'\xFF\x00\x00'
 
 
 @unittest.skipUnless(FOLDER, 'no firmware')
@@ -69,7 +69,7 @@ class Firmware(unittest.TestCase):
         self.assertNotEqual(dict(faults.known(self.core))[27], english[27])
 
     def test_cruise_control_and_turn_signals(self):
-        self.car.contents, self.car.cruise = SPEED | CRUISE, 120
+        self.car.contents, self.car.cruise, self.car.set_speed = SPEED | CRUISE, 'interrupted', 120
         self.car.run(3500)
         self.assertEqual(self.core.r8(SET_SPEED), 120)
         self.assertTrue(self.points(190, 110, 260, 180))
@@ -78,9 +78,27 @@ class Firmware(unittest.TestCase):
         self.car.run(200)
         self.assertIn(GREEN, self.points(126, 100, 149, 140))
         self.assertNotIn(GREEN, self.points(152, 100, 180, 140))
-        self.car.turn, self.car.cruise = 'off', 0
+        self.car.turn, self.car.cruise = 'off', 'off'
         self.car.run(2000)
         self.assertFalse(self.points(120, 100, 260, 140))
+
+    def test_active_cruise_control(self):
+        self.car.contents, self.car.cruise, self.car.distance = SPEED | CRUISE, 'active', '1'
+        self.car.run(3500)
+        self.assertIn(GREEN, self.points(190, 110, 260, 180))
+        car, bars = (280, 98, 335, 131), (262, 135, 355, 180)
+        self.assertFalse(self.points(*car))
+        few = len(self.points(*bars))
+        self.car.distance, self.car.ahead = '4', 'yellow'
+        self.car.run(700)
+        self.assertGreater(len(self.points(*bars)), few)
+        self.assertIn(YELLOW, self.points(*car))
+        self.car.ahead = 'red'
+        self.car.run(700)
+        self.assertIn(RED, self.points(*car))
+        self.car.contents = SPEED
+        self.car.run(700)
+        self.assertFalse(self.points(190, 90, 360, 180))
 
     def test_long_run(self):
         """The bus stays alive: the HUD gives up after 26 seconds without what it waits for."""
