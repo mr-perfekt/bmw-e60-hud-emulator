@@ -7,6 +7,8 @@ and the car around it.
 It is meant for looking at what the HUD can show without sitting in the car: speed, M View, Check Control messages,
 cruise control, turn signals, route guidance, the service menu.
 
+<img src="docs/window.png" width="600" alt="The window: the picture of the HUD with a motorway exit and active cruise control, below it the controls">
+
 **No BMW software is included, and please do not ask for it.** You need your own copy of these two files:
 
 | File | SHA-256 |
