@@ -63,8 +63,12 @@ class Window:
         self.button.pack(side='right')
         self.button.bind('<ButtonPress-1>', self.press)
         self.button.bind('<ButtonRelease-1>', self.release)
-        self.hint = ttk.Label(row, text=HINT)
-        self.hint.pack(side='right', padx=6)
+        place = ttk.Frame(row)
+        place.pack(side='right', padx=6)
+        self.hint = ttk.Label(place, text=HINT)
+        self.hint.grid(sticky='w')
+        # the longest of its texts: a shorter one must not narrow the window
+        place.columnconfigure(0, minsize=self.hint.winfo_reqwidth())
 
         row = self.row()
         ttk.Label(row, text="The driver's menu:").pack(side='left')
